@@ -1,0 +1,145 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper, left=2.0cm, right=2.0cm, top=2.5cm, bottom=2.5cm]{geometry}
+
+\usepackage{ctex} % 支持中文的LaTeX宏包（需使用 XeLaTeX 编译）
+\usepackage{amsmath,amsfonts,graphicx,amssymb,bm,amsthm,mathrsfs,mathtools} % 数学公式和符号
+\usepackage{subcaption} % 替代已过时的 subfigure 宏包
+\usepackage{algorithm,algorithmicx} % 算法和伪代码
+\usepackage[noend]{algpseudocode}
+\usepackage{fancyhdr} % 自定义页眉页脚
+\usepackage[framemethod=TikZ]{mdframed} % 带边框的框架
+\usepackage{fontspec} % 字体设置
+\usepackage{adjustbox} % 调整盒子大小
+\usepackage{fontsize} % 设置字体大小
+\usepackage{tikz,xcolor} % 绘图与颜色
+\usepackage{multicol} % 多栏排版
+\usepackage{multirow,bigstrut,rotating} % 表格增强
+\usepackage{pdfpages} % 插入PDF
+\usepackage{listings} % 插入源代码
+\usepackage{wrapfig} % 文字绕排图片
+\usepackage{booktabs} % 三线表
+\usepackage{circuitikz} % 电路图
+
+\definecolor{dkgreen}{rgb}{0,0.6,0}
+\definecolor{gray}{rgb}{0.5,0.5,0.5}
+\definecolor{mauve}{rgb}{0.58,0,0.82}
+\lstset{
+  frame=tb,
+  aboveskip=3mm,
+  belowskip=3mm,
+  showstringspaces=false,
+  columns=flexible,
+  framerule=1pt,
+  rulecolor=\color{gray!35},
+  backgroundcolor=\color{gray!5},
+  basicstyle={\small\ttfamily},
+  numbers=none,
+  numberstyle=\tiny\color{gray},
+  keywordstyle=\color{blue},
+  commentstyle=\color{dkgreen},
+  stringstyle=\color{mauve},
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=3,
+}
+
+% 轻松引用，可以用 \cref{} 直接引用，自动加前缀
+\usepackage[capitalize]{cleveref}
+\Crefname{section}{Section}{Sections}
+\Crefname{table}{Table}{Tables}
+\crefname{table}{Table.}{Tabs.}
+
+% 如需使用自定义 .ttf 字体，请先将字体文件上传至项目目录，再取消下方注释
+% \setmainfont{Palatino Linotype.ttf}
+% \setCJKmainfont{SimHei.ttf}
+\punctstyle{kaiming}
+
+\renewcommand{\emph}[1]{{\kaishu #1}}
+
+% 改这里可以修改实验报告表头的信息
+\newcommand{\experiName}{面向金融标的的时序建模方法}
+\newcommand{\supervisor}{李润楠}
+\newcommand{\name}{你的名字}
+\newcommand{\studentNum}{20xxK800xxxxxxx}
+\newcommand{\class}{x}
+\newcommand{\dateYear}{20xx}
+\newcommand{\dateMonth}{xx}
+\newcommand{\dateDay}{xx}
+\newcommand{\others}{$\square$}
+%% 如果是调课、补课，改为: $\square$\hspace{-1em}$\surd$
+%% 否则，请用: $\square$
+%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{document}
+
+% 若需在页眉部分加入内容，可以在这里输入
+% \pagestyle{fancy}
+% \lhead{\kaishu 测试}
+% \chead{}
+% \rhead{}
+
+\begin{center}
+    {\LARGE \bfseries 《\,多\,模\,态\,机\,器\,学\,习\,》\,实\,践\,报\,告}
+\end{center}
+
+\begin{center}
+    \emph{实践名称}\underline{\makebox[24em][c]{\experiName}}
+    \emph{指导教师}\underline{\makebox[7em][c]{\supervisor}}\\[6pt]
+    \emph{姓名}\underline{\makebox[5em][c]{\name}}
+    \emph{学号}\underline{\makebox[9em][c]{\studentNum}}
+    \emph{实践日期}\underline{\makebox[3em][c]{\dateYear}}\emph{年}%
+    \underline{\makebox[2em][c]{\dateMonth}}\emph{月}%
+    \underline{\makebox[2em][c]{\dateDay}}\emph{日}
+    \emph{成绩评定}\underline{\hspace{4em}}\\[4pt]
+    \rule{\textwidth}{0.2em}
+\end{center}
+
+\begin{center}
+    {\Large \bfseries 第一部分\qquad 把大象放进冰箱}
+\end{center}
+
+\section{介绍}
+
+\begin{enumerate}
+    \item 掌握冰箱的使用
+    \item 掌握大象的搬运
+    \item 了解冰淇淋的吃法
+    \item 放弃使用Word写实验报告
+\end{enumerate}
+
+\section{方法}
+
+overleaf, \LaTeX
+
+\section{结果}
+
+冰箱、大象、冰淇淋
+
+\begin{enumerate}
+    \item 冰箱
+    \begin{enumerate}
+        \item 冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱
+        \item 冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱
+        \item 冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱冰箱
+    \end{enumerate}
+    \item 大象
+    \begin{enumerate}
+        \item 大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象
+        \item 大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象
+        \item 大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象大象
+    \end{enumerate}
+    \item 冰淇淋
+    \begin{enumerate}
+        \item 冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋
+        \begin{enumerate}
+            \item 冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋冰淇淋
+        \end{enumerate}
+    \end{enumerate}
+\end{enumerate}
+
+\section{总结}
+
+必须得说，大象冰淇淋很好吃。但为什么是大象冰淇淋你老师我也不知道。
+
+\end{document}

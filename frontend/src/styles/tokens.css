@@ -1,0 +1,36 @@
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #ffffff;
+  --bg-surface: #f8f9fd;
+  --bg-hover: #f1f3f8;
+  --border-hairline: #e0e3eb;
+  --text-primary: #131722;
+  --text-secondary: #5d6270;
+  --text-tertiary: #6b7280;
+  --accent-blue: #2962ff;
+  --trend-up: #089981;
+  --trend-down: #f23645;
+  --chart-grid: #f0f1f5;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #131722;
+  --bg-surface: #1e222d;
+  --bg-hover: #252a36;
+  --border-hairline: #2a2e39;
+  --text-primary: #d1d4dc;
+  --text-secondary: #a4a8b3;
+  --text-tertiary: #8c919e;
+  --accent-blue: #2962ff;
+  --trend-up: #089981;
+  --trend-down: #f23645;
+  --chart-grid: #1e222d;
+}
+
+:root { font-family: Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--text-primary); background: var(--bg-canvas); font-synthesis: none; text-rendering: optimizeLegibility; font-variant-numeric: tabular-nums; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--bg-canvas); }
+button, input { font: inherit; }
+button { color: inherit; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 2px; }

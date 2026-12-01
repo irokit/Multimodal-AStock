@@ -1,0 +1,452 @@
+﻿% !TeX program = xelatex
+\documentclass[11pt]{article}
+
+\usepackage[a4paper, left=2.0cm, right=2.0cm, top=2.5cm, bottom=2.5cm]{geometry}
+
+\usepackage{ctex}
+\usepackage{amsmath,amsfonts,graphicx,amssymb,bm,amsthm,mathrsfs,mathtools}
+\usepackage{subcaption}
+\usepackage{algorithm,algorithmicx}
+\usepackage[noend]{algpseudocode}
+\usepackage{fancyhdr}
+\usepackage[framemethod=TikZ]{mdframed}
+\usepackage{fontspec}
+\usepackage{adjustbox}
+\usepackage{fontsize}
+\usepackage{tikz,xcolor}
+\usepackage{multicol}
+\usepackage{multirow,bigstrut,rotating}
+\usepackage{pdfpages}
+\usepackage{listings}
+\usepackage{wrapfig}
+\usepackage{booktabs}
+\usepackage{circuitikz}
+\usepackage{hyperref}
+\definecolor{dkgreen}{rgb}{0,0.6,0}
+\definecolor{gray}{rgb}{0.5,0.5,0.5}
+\definecolor{mauve}{rgb}{0.58,0,0.82}
+\lstset{
+  frame=tb,
+  aboveskip=3mm,
+  belowskip=3mm,
+  showstringspaces=false,
+  columns=flexible,
+  framerule=1pt,
+  rulecolor=\color{gray!35},
+  backgroundcolor=\color{gray!5},
+  basicstyle={\small\ttfamily},
+  numbers=none,
+  numberstyle=\tiny\color{gray},
+  keywordstyle=\color{blue},
+  commentstyle=\color{dkgreen},
+  stringstyle=\color{mauve},
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=3,
+}
+
+\usepackage[capitalize]{cleveref}
+\Crefname{section}{Section}{Sections}
+\Crefname{table}{Table}{Tables}
+\crefname{table}{Table.}{Tabs.}
+
+\punctstyle{kaiming}
+\renewcommand{\emph}[1]{{\kaishu #1}}
+
+\newcommand{\experiName}{面向 A 股市场的条件预测形式化建模}
+\newcommand{\supervisor}{李润楠}
+\newcommand{\name}{贾曲歌}
+\newcommand{\studentNum}{2026111793}
+\newcommand{\class}{111601}
+\newcommand{\dateYear}{2026}
+\newcommand{\dateMonth}{11}
+\newcommand{\dateDay}{25}
+\newcommand{\others}{$\square$}
+
+% ---- 定理环境 ----
+\newtheorem{definition}{定义}[section]
+\newtheorem{proposition}{命题}[section]
+
+\title{}
+\author{}
+\date{}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE \bfseries 《\,多\,模\,态\,机\,器\,学\,习\,》\,实\,践\,报\,告}
+\end{center}
+
+\begin{center}
+    \emph{实践名称}\underline{\makebox[24em][c]{\experiName}}
+    \emph{指导教师}\underline{\makebox[7em][c]{\supervisor}}\\[6pt]
+    \emph{姓名}\underline{\makebox[5em][c]{\name}}
+    \emph{学号}\underline{\makebox[9em][c]{\studentNum}}
+    \emph{实践日期}\underline{\makebox[3em][c]{\dateYear}}\emph{年}%
+    \underline{\makebox[2em][c]{\dateMonth}}\emph{月}%
+    \underline{\makebox[2em][c]{\dateDay}}\emph{日}
+    \emph{成绩评定}\underline{\hspace{4em}}\\[4pt]
+    \rule{\textwidth}{0.2em}
+\end{center}
+
+\begin{center}
+    {\Large \bfseries 第一部分\qquad 面向 A 股市场的条件预测形式化建模}
+\end{center}
+
+\section{引言}
+
+机器学习处理的大多数问题都可以写成条件预测的形式
+\begin{equation}
+y = f(x \mid c),
+\label{eq:main_form}
+\end{equation}
+式中 $y$ 是要预测的结果，$x$ 是被预测对象本身的观测数据，$c$ 是给定的条件，$f(\cdot)$ 是从 $(x,c)$ 到 $y$ 的映射。
+
+股票预测是这类问题里比较难的一类：价格序列的统计特性会随时间变化，不存在一直有效的规律；极端波动和跳空很常见；时间上的依赖关系可能出现在多个尺度；还有一些因素无法从历史价格里看出来，比如政策变动 \cite{chen2026gcnfinbertlstm}。此外，一只股票不是孤立存在的，它和其他股票通过行业归属、供应链形成关联，而且这种关联本身会随市场周期变化 \cite{xiang2022thgnn}。
+
+因此把 \cref{eq:main_form} 用到 A 股上，需要说清 $y$ 具体预测什么量、 $x$ 和 $c$ 的界线如何划分、 $f(\cdot)$ 应该是什么结构以及每一部分用什么方法实现。
+
+\section{方法}
+
+\subsection{整体形式化框架}
+
+本文以 \cref{eq:main_form} 为基本框架，把 $f(\cdot)$ 拆成四个可以分别实现和测试的部分：
+\begin{equation}
+z_x = E_x(x_t), \qquad
+z_c = E_c(c_t), \qquad
+h_t = F_{\phi}\bigl(z_x, z_c\bigr), \qquad
+\hat{y}_t = D_{\phi}(h_t).
+\label{eq:four_parts}
+\end{equation}
+$E_x$ 是个体特征编码器，$E_c$ 是上下文编码器，$F_{\phi}$ 是把两者合并的融合模块，$D_{\phi}$ 是输出预测值的网络，$\phi$ 表示所有可训练的参数。完整表达式为
+\begin{equation}
+\boxed{\hat{y}_t = D_{\phi}\Bigl(F_{\phi}\bigl(E_x(x_t), E_c(c_t)\bigr)\Bigr)}.
+\label{eq:full_expr}
+\end{equation}
+这样做的好处是可以分开处理 $x$ 和 $c$：两者在数据频率、数据结构和变化速度上都不相同，用同一套网络处理并不合适。\Cref{fig:framework} 是 \cref{eq:four_parts} 对应的程序结构。
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+    block/.style={draw, rounded corners, minimum height=0.85cm, align=center, font=\scriptsize, fill=gray!8, inner sep=2pt},
+    enc/.style={block, fill=blue!8},
+    fuse/.style={block, fill=green!12, minimum width=4.6cm},
+    head/.style={block, fill=orange!14, minimum width=3.4cm},
+    arrow/.style={-{Stealth[length=2mm]}, thick}
+]
+% ---- x 分支 ----
+\node[block] (x1) at (0,0) {价格与成交量\\$[L,4]$};
+\node[block] (x2) at (1.65,0) {技术因子\\$[158]$};
+\node[block] (x3) at (3.30,0) {基本面\\$[F]$};
+\node[block] (x4) at (4.95,0) {个股文本\\$[L_t,768]$};
+\node[enc] (ex) at (2.45,-1.35) {$E_x$\\序列/表格/文本编码器};
+
+% ---- c 分支 ----
+\node[block] (c1) at (7.8,0) {$c^{\text{macro}}$\\宏观经济};
+\node[block] (c2) at (9.4,0) {$c^{\text{industry}}$\\行业环境};
+\node[block] (c3) at (11.0,0) {$c^{\text{policy}}$\\政策与新闻};
+\node[block] (c4) at (12.6,0) {$c^{\text{sentiment}}$\\市场情绪};
+\node[block] (c5) at (14.2,0) {$c^{\text{regime}}$\\市场状态};
+\node[enc] (ec) at (10.9,-1.35) {$E_c$\\MLP / BERT / GNN / HMM};
+
+% ---- 融合与输出 ----
+\node[fuse] (fu) at (6.6,-2.75) {$F_{\phi}$\\条件特征融合\\交叉注意力 / 门控 / FiLM};
+\node[head] (hd) at (6.6,-3.95) {$D_{\phi}$\\预测输出层};
+\node[head] (out) at (6.6,-5.05) {$y=\Phi_{\text{A-share}}(\hat{y})$\\A 股制度修正};
+
+\draw[arrow] (x1) -- (ex);
+\draw[arrow] (x2) -- (ex);
+\draw[arrow] (x3) -- (ex);
+\draw[arrow] (x4) -- (ex);
+\draw[arrow] (c1) -- (ec);
+\draw[arrow] (c2) -- (ec);
+\draw[arrow] (c3) -- (ec);
+\draw[arrow] (c4) -- (ec);
+\draw[arrow] (c5) -- (ec);
+\draw[arrow] (ex) -- (fu);
+\draw[arrow] (ec) -- (fu);
+\draw[arrow] (fu) -- (hd);
+\draw[arrow] (hd) -- (out);
+
+% 分组框
+\draw[dashed, gray, rounded corners] (-0.55,-0.55) rectangle (5.5,0.55);
+\node[font=\scriptsize\itshape, gray] at (2.45,0.75) {个体特征 $x$};
+\draw[dashed, gray, rounded corners] (7.05,-0.55) rectangle (14.95,0.55);
+\node[font=\scriptsize\itshape, gray] at (11.0,0.75) {市场上下文 $c$};
+\end{tikzpicture}
+\caption{整体框架的程序结构。左侧是个体特征 $x$ 及其编码器 $E_x$，右侧是市场上下文 $c$ 及其编码器 $E_c$，两者经融合模块 $F_{\phi}$ 合并后由 $D_{\phi}$ 输出预测值，最后经 A 股交易规则修正得到可交易标签。}
+\label{fig:framework}
+\end{figure}
+
+\subsection{预测目标 $y$}
+
+$y$ 是模型输出的、在实盘中可以使用的预测结果。参照 \cite{liu2026survey} 的任务分类，它可以取价格回归、涨跌方向判断、选股排序三种形式之一。本文以方向判断作为主要任务，收益率回归作为辅助任务，两个任务共用同一份 $x$ 和 $c$ 输入，一起训练。
+
+方向判断的标签定义为
+\begin{equation}
+y_{i,t} =
+\begin{cases}
++1, & r_{i,t+1} > \delta \\
+0,  & |r_{i,t+1}| \le \delta \\
+-1, & r_{i,t+1} < -\delta
+\end{cases}
+\label{eq:y_label}
+\end{equation}
+其中 $i$ 表示股票，$t$ 表示交易日，$r_{i,t+1}$ 是后复权收益率
+\begin{equation}
+r_{i,t+1} = \frac{P^{\text{adj}}_{i,t+1} - P^{\text{adj}}_{i,t}}{P^{\text{adj}}_{i,t}},
+\label{eq:r}
+\end{equation}
+$P^{\text{adj}}$ 是后复权价格。这里用后复权而不是原始价格，是因为除权除息日的价格会向下跳，如果不复权，模型会把它当成一次真实的下跌。参数 $\delta$ 是一个阈值，取 $\delta = 0.0055$，与 StockNet 的标注方式一致，用来忽略幅度很小的波动。A 股日内噪声较多，涨跌不到 0.55\% 的情况基本没有预测价值。辅助的回归任务定义为超额收益
+\begin{equation}
+y^{\text{reg}}_{i,t} = r_{i,t+1} - r_{m,t+1},
+\label{eq:y_reg}
+\end{equation}
+$r_{m,t+1}$ 是沪深 300 全收益指数的收益率。用超额收益而不是绝对收益，可以去掉大盘涨跌的影响，让模型主要学习个股相对于大盘的表现。
+
+$y$ 的定义必须包含四项 A 股特有的交易规则，否则算出来的收益在实盘中拿不到：
+\begin{enumerate}
+    \item T+1 交易制度：当天买入的股票当天不能卖，最早次日才能卖出。因此收益的计算窗口要从 $t+1$ 开始算，不能算当天买入当天的收益。
+    \item 涨跌停限制：如果 $t+1$ 收盘时股票已经封死涨停或跌停，此时按信号买不进或者卖不掉。这类样本要单独标记出来，不计入常规的评测。
+    \item 停牌：停牌期间无法交易，标签沿用上一个有效交易日的结果，并单独打标记。
+    \item 复权处理：统一使用后复权序列计算收益，这一点已在 \cref{eq:r} 中体现。
+\end{enumerate}
+同时涨跌停价格需要按板块分别计算，因为不同板块的限制幅度不同。
+
+\subsection{个体特征 $x$}
+
+$x$ 是要预测的这只股票在 $t$ 时刻的自身数据，记为
+\begin{equation}
+x_t = \bigl[ X_{t-L+1}, \ldots, X_t \bigr], \qquad
+X_t = \bigl[ O_t, H_t, L_t, C_t, V_t, A_t \bigr],
+\label{eq:x_def}
+\end{equation}
+$L$ 是观察窗口长度，本文取 $L=20$ 个交易日。$X_t$ 是单日的特征向量，$O,H,L,C,V,A$ 分别是开盘价、最高价、最低价、收盘价、成交量、成交额。这样得到的输入矩阵 $X \in \mathbb{R}^{L \times d_x}$ 就是 $E_x$ 的输入。
+
+$x$ 具体包括下面几类：
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{类别} & \textbf{内容} & \textbf{生成方式} \\
+\midrule
+原始行情 & OHLCV、成交额、换手率 & 数据接口直接获取，归一化处理 \\
+价格衍生 & 收益率、振幅、跳空幅度、滚动波动率 & 由收盘价序列计算得到 \\
+技术指标 & RSI、MACD、ATR、均线系统 & 由 TA-Lib 等指标库计算得到 \\
+基本面 & 盈利能力、成长能力、估值水平 & 由财报科目计算，需按公布日对齐 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+其中技术指标的部分可以直接使用 Alpha158 一类的现成因子库 \cite{hu2020qlib}，不必自己从头编写，减少实现错误。基本面数据是季度频率的，必须严格按公布日对齐而不是按报告期末对齐。
+
+这一点需要特别说明。A 股的季报通常在报告期结束后的 1 到 3 个月才公布，比如三季报报告期是 9 月 30 日，但一般要到 10 月底才披露。如果按报告期末对齐，就等于在 9 月 30 日就用上了当时还没有公布的信息，模型会学到一个现实中不存在的规律。这种错误在回测中很难被发现，因为回测本身用的也是错误对齐后的数据，指标看起来反而更好 \cite{lopez2018afml}。
+
+$x$ 中的任何一项都必须满足同一个条件：只能用 $t$ 日及之前已经公开的信息。除了财报公布日，宏观数据、新闻公告也有同样的问题，处理方式在 \cref{sec:context} 中说明。
+
+\subsection{条件上下文 $c$}
+\label{sec:context}
+
+$c$ 是这只股票所处的外部环境。它与 $x$ 的区别在于，$c$ 里的内容对所有股票都是一样的，换一只股票依然成立。$c$ 分为五个部分：
+\begin{equation}
+c_t = \bigl[ c_t^{\text{macro}},\; c_t^{\text{industry}},\; c_t^{\text{policy}},\; c_t^{\text{sentiment}},\; c_t^{\text{regime}} \bigr].
+\label{eq:c_def}
+\end{equation}
+
+需要注意的是，行业指数虽然也是市场层面的数据，但它和个股行情关系密切，如果两边都输入容易造成信息重复，所以仍然要分开组织。
+
+\begin{enumerate}
+    \item 宏观经济 $c^{\text{macro}}$。 包括利率、汇率、通胀指标、货币政策和信用数据，主要来源是国家统计局和中国人民银行 \cite{liu2026survey}。这些数据的频率远低于日频，一个月才更新一次。实现上有两个要点。第一，必须按公布日对齐，不能用前向填充把一个月的值摊到每天，否则模型会误以为这个变量天天在变，给它的权重就偏高了。第二，与其在用水平值，不如用变化量和超出预期的幅度。所谓超出预期，是把公布值减去市场此前的预期值，例如降准 0.5 个百分点如果市场已经预期了 0.5 个百分点，实际操作的含义就不大 \cite{zhuang2025tvpvar}。
+
+    \item 行业环境 $c^{\text{industry}}$。 包括行业景气度、行业指数和产业链关系。不能只把行业名称当作一个数字编码进去，这样模型学不到行业之间的差别。可行的做法是把股票、行业、基金持仓这些关系建成一张图
+    \begin{equation}
+    G_t = (V, E_t),
+    \label{eq:graph}
+    \end{equation}
+    $V$ 是节点集合，$E_t$ 是第 $t$ 天的边集合，再用图神经网络编码
+    \begin{equation}
+    z_{\text{industry}} = \operatorname{GNN}(G_t, X_t).
+    \label{eq:z_industry}
+    \end{equation}
+    边的来源有两种：行业和供应链关系可以查公开资料整理，也可以用一段时间内的价格相关性自动生成。Kong 等 \cite{kong2019hats} 的实验说明，不同类型的关系对预测的作用差别很大，而且让模型自己去选择关注哪些关系，比把所有关系的信息平均起来效果更好。
+
+    \item 政策与新闻 $c^{\text{policy}}$。 包括政策公告、监管动态和影响全市场的新闻。实现上先用 BERT 一类的模型把文本转成语义向量
+    \begin{equation}
+    z_{\text{policy}} = \operatorname{BERT}(c_{\text{policy}}),
+    \label{eq:z_policy}
+    \end{equation}
+    更细致的做法是先把新闻抽成结构化事件。Ding 等 \cite{ding2015event} 把事件表示成三元组 $E=(O_1,P,O_2,T)$，分别指动作发出方、动作、动作对象和时间戳，例如（央行，降准，商业银行，2015-10-24），再用张量网络学习事件之间的相似度，这样表述不同但意思相近的事件就能靠近。事件的影响范围要分开处理：降准、关税这类影响整个市场的归 $c$，而公司中标、业绩暴雷这类只影响一只股票的归 $x$。
+
+    \item 市场情绪 $c^{\text{sentiment}}$。 包括市场情绪指数、资金流向和投资者预期。可以通过对全市场文本做情感分类再聚合得到：
+    \begin{equation}
+    S_{i,t} = \frac{\sum_{k \in \mathcal{P}_{i,t}} w_k \sigma_k}{\sum_{k \in \mathcal{P}_{i,t}} w_k},
+    \qquad w_k = \operatorname{credibility}(\text{author}_k),
+    \label{eq:sentiment}
+    \end{equation}
+    $\mathcal{P}_{i,t}$ 是第 $t$ 天与这只股票相关的帖子集合，$\sigma_k$ 是第 $k$ 条帖子的情感极性，$w_k$ 是根据作者可信度算出的权重，用来降低水军帖的影响 \cite{chen2026gcnfinbertlstm}。文献显示情绪对市场的影响在短期内更强，而且涨跌两个方向并不对称，因此应当把情绪做成随时间变化的变量，而不是一个固定的平均分 \cite{zhuang2025tvpvar}。
+
+    \item 市场状态 $c^{\text{regime}}$。 指市场整体所处的状态，比如波动高低、趋势方向、流动性宽裕还是紧张、牛市还是熊市。实现上用隐马尔可夫模型（HMM）估计，把每一种状态的后验概率作为特征输入
+    \begin{equation}
+    z_{\text{regime}} = \bigl[ \Pr(S_t{=}k) \bigr]_{k=1}^{K}.
+    \label{eq:z_regime}
+    \end{equation}
+    $S_t$ 是隐含的市场状态，$K$ 是状态个数，一般取 3 到 5 个。用概率而不是硬分类的原因是市场状态之间没有清楚的边界，HMM 会给出"70\% 概率处于震荡状态"这样的软判断，这比强行归类更符合实际，也保留了状态切换的连续性。这里有一个实现上的陷阱：HMM 必须在滚动窗口内拟合，不能用全样本数据拟合后再回填到历史，否则就引入了未来信息。
+\end{enumerate}
+
+\subsection{条件预测函数 $f(\cdot)$}
+
+$f(\cdot)$ 是从 $(x,c)$ 到 $y$ 的映射，形式上学习条件分布 $p(y\mid x,c)$，其参数意义如下
+\begin{equation}
+p(y \mid x, c) = \int p\bigl(y \mid \theta, x, c\bigr)\, p(\theta \mid \mathcal{D}_{\text{train}})\, d\theta .
+\label{eq:bayes}
+\end{equation}
+其中 $\theta$ 是模型参数，$\mathcal{D}_{\text{train}}$ 是训练集。真正需要模型学到的是 $x$ 与 $c$ 之间的相互作用：同样的个股特征，在不同的市场环境下应该给出不同的解读。
+
+$f(\cdot)$ 由三部分组成。
+
+\textbf{（1）各模态分别编码。} 不同的输入类型用不同的网络处理：
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{输入} & \textbf{形状} & \textbf{编码方式} & \textbf{参考文献} \\
+\midrule
+价格、技术序列 & $L \times 4$ & LSTM / GRU / Transformer & \cite{hochreiter1997lstm}, \cite{vaswani2017attention} \\
+技术因子表 & $158$ 维 & GBDT 或 MLP & \cite{chen2016xgboost} \\
+财务因子 & $F$ 维 & MLP & \\
+个股文本 & $L_t \times 768$ & 中文 BERT 句向量 & \cite{devlin2019bert}, \cite{araci2019finbert} \\
+关系图 & $G_t$ & 分层图注意力网络 & \cite{kong2019hats}, \cite{xiang2022thgnn} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+选型上有几点需要注意。序列模型可以先用 LSTM 或 GRU 跑通整个流程，因为结构简单、不容易引入 bug，也便于把注意力集中在数据处理上；Transformer 在日频、样本量不大的情况下并不一定更好，文献中 Transformer 相对 LSTM 的优势主要出现在高频和样本充足的情形。文本模态可以先用现成的 \texttt{bert-base-chinese} 做句向量池化，先看有没有增益再考虑微调，因为"有文本模态"和"文本模态有用"是两件事。图模态放在最后做，因为图的构建本身比较复杂，而且效果很依赖边的质量。
+
+\textbf{（2）把 $x$ 和 $c$ 合并。} 融合模块 $F_{\phi}$ 要处理两个现实问题：一是模态缺失，某只股票可能连续几天没有新闻和研报；二是模态冲突，技术面显示要跌但舆情显示要涨。直接拼接的做法在这两种情况下性能下降明显 \cite{chen2026gcnfinbertlstm}。本文推荐门控交叉注意力，用个股表示作为查询、上下文表示作为键值，由门控决定哪个模态占主导
+\begin{equation}
+\operatorname{Gate} = \sigma\bigl(W_g [\, h_{\text{primary}} \Vert h_{\text{aux}} \,] + b_g\bigr), \qquad
+h_{\text{fused}} = \operatorname{Gate} \odot h_{\text{primary}} + (1-\operatorname{Gate}) \odot h_{\text{aux}},
+\label{eq:gate}
+\end{equation}
+其中 $\Vert$ 表示拼接，$\sigma$ 是 sigmoid 函数，$\odot$ 是逐元素相乘。可选的方案还有 Temporal Fusion Transformer 的变量选择和门控残差机制 \cite{lim2021tft}、MulT 的编解码器交叉注意力 \cite{tsai2019mult}，以及 FiLM 式的逐层调制
+\begin{equation}
+h' = \gamma(c) \odot h + \beta(c), \qquad
+\bigl[\gamma(c),\, \beta(c)\bigr] = W_c\, c + b_c .
+\label{eq:film}
+\end{equation}
+\cref{eq:film} 的意思是让上下文决定每一层特征该怎么调整。这样同一套参数在牛市和熊市可以表现出不同的行为，而且不需要为不同市场状态单独准备参数。
+
+\textbf{（3）输出层与损失函数。} 输出层 $D_{\phi}$ 用多任务结构，同时做分类和回归，损失函数为
+\begin{equation}
+\mathcal{L} =
+\underbrace{\mathcal{L}_{\text{cls}}}_{\text{方向分类（类别加权）}}
++ \lambda_1 \underbrace{\mathcal{L}_{\text{IC}}}_{\text{信息系数损失}}
++ \lambda_2 \underbrace{\mathcal{L}_{\text{vol}}}_{\text{波动率回归}}
++ \lambda_3 \underbrace{\mathcal{L}_{\text{cf}}}_{\text{跨模态对比学习}},
+\label{eq:loss}
+\end{equation}
+各项的权重 $\lambda_1,\lambda_2,\lambda_3$ 需要通过验证集确定。IC 损失让训练目标直接对应选股，因为实际用模型是要从一批股票里挑出表现好的
+\begin{equation}
+\mathcal{L}_{\text{IC}} = 1 - \operatorname{corr}_{i}\bigl(\hat{r}_{i,t},\; r_{i,t+1}\bigr).
+\label{eq:ic_loss}
+\end{equation}
+$\operatorname{corr}_i$ 表示在同一交易日对所有股票求相关系数。A 股上涨的样本天然比下跌的多，模型容易学成"全部预测上涨"就能拿到不错的准确率，所以分类损失要加类别权重，或者改用 focal loss \cite{wu2026aShare}。
+
+\section{结论}
+
+本文把机器学习常用的条件预测形式 $y=f(x\mid c)$ 用到了 A 股市场分析上，给出了四个部分的定义和各自的实现方法。
+
+在划分 $x$ 和 $c$ 时，本文采用的标准是"这条信息换个股票还成不成立"。按这个标准，宏观、行业、政策、情绪、市场状态五类属于 $c$，个股行情、个股财务、个股文本属于 $x$。这个划分不只是概念上的区分，它同时决定了要写两个编码器、要单独设计融合模块。
+
+$y$ 的定义里必须包含 A 股的交易规则。T+1、涨跌停、停牌、复权这四项决定了算出来的收益在实盘中能不能拿到，忽略其中任何一项，模型都会去预测一些实际做不到的交易。
+
+$f(\cdot)$ 拆成 $E_x$、$E_c$、$F_{\phi}$、$D_{\phi}$ 四个部分，是因为 $x$ 和 $c$ 在频率、结构和变化速度上差别很大，用同一套模型处理效果不好。
+
+\begin{thebibliography}{99}
+\bibitem{chen2026gcnfinbertlstm}
+P.~Chen and R.~Corizzo.
+\newblock GCN-FinBERT-LSTM: a graph convolutional deep fusion model for multimodal stock market prediction.
+\newblock \emph{International Journal of Data Science and Analytics}, 22:334, 2026.
+
+\bibitem{liu2026survey}
+Y.~Liu, Y.~Lin, C.~Xu, Q.~J.~Wang, J.~Zhao, Z.~Guan, W.~Zhao, G.~Xu.
+\newblock Multi-modal fusion approaches for stock market prediction: A comprehensive survey.
+\newblock \emph{Pattern Recognition}, 180:114384, 2026.
+
+\bibitem{almusned2026slr}
+A.~Almusned, M.~M.~Hassan, B.~Alkhamees, M.~Al-Qurishi.
+\newblock Integrating heterogeneous data for stock market prediction: A systematic literature review.
+\newblock \emph{International Journal of Advanced Computer Science and Applications}, 17(3):252, 2026.
+
+\bibitem{ding2015event}
+X.~Ding, Y.~Zhang, T.~Liu, J.~Duan.
+\newblock Deep learning for event-driven stock prediction.
+\newblock In \emph{Proc. IJCAI}, pages 329--334, 2015.
+
+\bibitem{kong2019hats}
+J.~Kim, J.~So, S.~Jeong, H.~Lee, J.~Kim, H.~Kang.
+\newblock HATS: a hierarchical graph attention network for stock movement prediction.
+\newblock \emph{arXiv preprint arXiv:1908.07999}, 2019.
+
+\bibitem{xiang2022thgnn}
+L.~Xiang, S.~Cheng, D.~Shang, C.~Zhang, Y.~Liang, G.~Xu.
+\newblock Temporal and heterogeneous graph neural network for financial time series prediction.
+\newblock In \emph{Proc. CIKM}, pages 3584--3593, 2022.
+
+\bibitem{lim2021tft}
+B.~Lim, S.~Ar{\i}k, M.~Loeff, N.~Pfister.
+\newblock Temporal fusion transformers for interpretable multi-horizon time series forecasting.
+\newblock \emph{International Journal of Forecasting}, 37(4):1748--1764, 2021.
+
+\bibitem{tsai2019mult}
+Y.-H.~Tsai, J.~Wu, Z.~Zhu, C.~Liu, Y.~Zhu.
+\newblock Multimodal transformer for unaligned multimodal language sequences.
+\newblock In \emph{Proc. ACL}, pages 3098--3109, 2019.
+
+\bibitem{hochreiter1997lstm}
+S.~Hochreiter and J.~Schmidhuber.
+\newblock Long short-term memory.
+\newblock \emph{Neural Computation}, 9(8):1735--1780, 1997.
+
+\bibitem{vaswani2017attention}
+A.~Vaswani, N.~Shazeer, N.~Parmar, et~al.
+\newblock Attention is all you need.
+\newblock In \emph{Proc. NeurIPS}, pages 5998--6008, 2017.
+
+\bibitem{devlin2019bert}
+J.~Devlin, M.-W.~Chang, K.~Lee, K.~Toutanova.
+\newblock BERT: pre-training of deep bidirectional transformers for language understanding.
+\newblock In \emph{Proc. NAACL-HLT}, pages 4171--4186, 2019.
+
+\bibitem{araci2019finbert}
+D.~Araci.
+\newblock FinBERT: financial sentiment analysis with pre-trained language models.
+\newblock \emph{arXiv preprint arXiv:1908.10063}, 2019.
+
+\bibitem{chen2016xgboost}
+T.~Chen and C.~Guestrin.
+\newblock XGBoost: a scalable tree boosting system.
+\newblock In \emph{Proc. KDD}, pages 785--794, 2016.
+
+\bibitem{hu2020qlib}
+X.~Hu, Y.~Zhang, et~al.
+\newblock Qlib: an AI-oriented quantitative investment platform.
+\newblock \emph{arXiv preprint arXiv:2009.11189}, 2020.
+
+\bibitem{lopez2018afml}
+M.~L\'{o}pez de Prado.
+\newblock \emph{Advances in Financial Machine Learning}.
+\newblock Wiley, 2018.
+
+\bibitem{zhuang2025tvpvar}
+\newblock A time-varying study of Chinese investor sentiment, stock market liquidity and volatility: BERT + TVP-VAR.
+\newblock \emph{arXiv preprint arXiv:2205.05719}, 2025.
+
+\bibitem{wu2026aShare}
+{L.~Wu}.
+\newblock Machine learning for binary classification of daily stock price movements in the Chinese A-share market: A narrative review.
+\newblock In \emph{Proc. ICRAFM}, pages 767--775, 2026.
+
+\end{thebibliography}
+
+\end{document}

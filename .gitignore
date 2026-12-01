@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.tsbuildinfo
+.venv/
+venv/
+.pytest_cache/
+node_modules/
+frontend/dist/
+.env
+backend/.env
+frontend/.env
+.DS_Store
+Thumbs.db
