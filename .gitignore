@@ -11,3 +11,13 @@ backend/.env
 frontend/.env
 .DS_Store
 Thumbs.db
+
+# LaTeX 中间产物（保留 .tex 与 .pdf）
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.xdv

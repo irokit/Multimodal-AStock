@@ -19,7 +19,7 @@ StockPulse 是一个前后端分离的股票与全球市场看板。前端使用
 | 前端 | React 19、TypeScript、Vite、Lightweight Charts 5 |
 | 后端 | Python 3.10+、FastAPI、Pydantic 2、Uvicorn |
 | 可选行情源 | AKShare，外部请求结果缓存 60 秒，失败时退回 Mock |
-| 部署 | Vercel 前端、Render 后端 |
+| 部署 | 可部署至自有服务器 |
 
 ## 目录结构
 
@@ -35,7 +35,6 @@ StockPulse 是一个前后端分离的股票与全球市场看板。前端使用
 │   ├── app/main.py                      # FastAPI、CORS 与路由
 │   ├── app/models.py                    # Pydantic 响应模型
 │   ├── app/market_data.py               # Mock 与 AKShare 适配器
-│   └── render.yaml                      # Render Blueprint
 ├── Docs/api-contract.md                 # API 契约
 └── README.md
 ```
@@ -54,7 +53,7 @@ StockPulse 是一个前后端分离的股票与全球市场看板。前端使用
 Windows PowerShell：
 
 ```powershell
-cd backend
+cd Multimodal-AStock\backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
@@ -67,7 +66,7 @@ python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ### 前端
 
 ```bash
-cd frontend
+cd Multimodal-AStock\frontend
 npm install
 Copy-Item .env.example .env
 npm run dev
@@ -83,9 +82,9 @@ npm run dev
 |---|---|---|
 | `DATA_SOURCE` | `mock` | `mock` 或 `akshare` |
 | `CORS_ORIGINS` | 本地 Vite 来源 | 逗号分隔的前端允许来源 |
-| `PORT` | `8000` | 本地服务端口，Render 会设置该变量 |
+| `PORT` | `8000` | 服务监听端口 |
 
-前端可在 `frontend/.env` 设置 `VITE_API_BASE_URL`。本地开发留空即可使用 Vite 代理。线上填入后端根地址，例如 `https://stockpulse-api.onrender.com`，末尾不要加 `/`。
+前端可在 `frontend/.env` 设置 `VITE_API_BASE_URL`。本地开发留空即可使用 Vite 代理。前后端分开部署时，设置为后端根地址，末尾不要加 `/`。
 
 ## 行情与模拟数据
 
@@ -120,22 +119,6 @@ cd frontend
 npm install
 npm run build
 ```
-
-部署前端时将 `VITE_API_BASE_URL` 指向后端服务，后端的 `CORS_ORIGINS` 则配置为前端域名。
-
-## 部署
-
-### Render 后端
-
-仓库提供 `backend/render.yaml`。在 Render 创建 Blueprint 并导入仓库，后端服务根目录设为 `backend`。也可以手动创建 Web Service，设置 Root Directory 为 `backend`，构建命令为 `pip install -r requirements.txt`，启动命令为 `uvicorn app.main:app --host 0.0.0.0 --port $PORT`，健康检查路径为 `/api/v1/health`。
-
-设置 `CORS_ORIGINS` 为 Vercel 前端完整来源。Render 服务部署后可通过 `/docs` 查看接口。免费服务休眠后首次访问可能需要等待服务启动。
-
-### Vercel 前端
-
-导入仓库并将 Root Directory 设为 `frontend`，Framework Preset 选择 Vite。添加 `VITE_API_BASE_URL`，值为 Render 后端根地址，然后部署。将生成的 Vercel 域名添加到后端 `CORS_ORIGINS` 后重新部署后端。
-
-验证线上页面时，切换浅色/暗色主题，搜索 `002910` 或 `AAPL`，点击右侧标的并检查主图周期切换和 K 线模式。发布后交付 Git 仓库与 Vercel 页面链接，可附 Render `/docs` 地址。
 
 ## 主题设计令牌
 

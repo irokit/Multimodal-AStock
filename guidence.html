@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>课堂学生版任务指导书：A 股场外信息源接入与清洗实战</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@500;700&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* Utilitarian · Student Hands-On Lab Runbook · Full-width answer-first hero with 3-col mission strip · Section order: Hero -> Prep & Dual-Track Setup -> Stepped Checkpoint SVG -> Step 1 Fetch -> Step 2 Clean & Store -> Step 3 API & Frontend -> Step 4 Stretch Table -> Troubleshooting Dark Band -> Step 5 Delivery Checklist Table -> Sources · Fonts: IBM Plex Sans + Noto Sans SC + IBM Plex Mono · Palette: Cool Slate Canvas #F4F6F8 + Deep Pine Teal Accent #0F766E / #0D4F4B + Ochre #B45309 / #78350F + Dark Terminal Band #0F172A · Image radius: 0 · Emphasis moment: Headline · Signature element: Stepped 3-checkpoint progress SVG · Chart types: Horizontal milestone stepper SVG */
+
+:root {
+  --paper: #F4F6F8;
+  --ink: #0F172A;
+  --ink2: #334155;
+  --mute: #475569;
+  --hair: #CBD5E1;
+  --accent: #0F766E;
+  --accent-text: #0D4F4B;
+  --accent-2: #B45309;
+  --accent-2-text: #78350F;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "IBM Plex Sans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 16px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  padding: 64px clamp(24px, 8.5vw, 112px) 92px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  color: var(--accent);
+}
+
+/* Grid */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.col-12 { grid-column: 1 / -1; }
+.col-8 { grid-column: span 8; }
+.col-7 { grid-column: span 7; }
+.col-6 { grid-column: span 6; }
+.col-5 { grid-column: span 5; }
+.col-4 { grid-column: span 4; }
+.col-3 { grid-column: span 3; }
+
+.measure {
+  max-width: 68ch;
+}
+
+/* Typography */
+h1 {
+  font-family: "Noto Sans SC", "IBM Plex Sans", sans-serif;
+  font-weight: 900;
+  font-size: clamp(34px, 4vw, 50px);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  margin: 0 0 18px;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+h2 {
+  font-family: "Noto Sans SC", "IBM Plex Sans", sans-serif;
+  font-weight: 700;
+  font-size: clamp(23px, 2.4vw, 29px);
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  margin: 0 0 16px;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+h3 {
+  font-family: "Noto Sans SC", "IBM Plex Sans", sans-serif;
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.4;
+  margin: 0 0 8px;
+  color: var(--ink);
+}
+
+p {
+  margin: 0 0 14px;
+  color: var(--ink2);
+  font-size: 16px;
+}
+
+p:last-child {
+  margin-bottom: 0;
+}
+
+.deck {
+  font-size: 18px;
+  line-height: 1.65;
+  color: var(--ink2);
+  max-width: 68ch;
+  margin: 0 0 28px;
+}
+
+code {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 13px;
+  color: var(--accent-text);
+  background: #E2ECEB;
+  padding: 1px 5px;
+}
+
+/* Hero */
+.hero {
+  padding-bottom: 40px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.mission-strip {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--hair);
+}
+
+.mission-col {
+  border-top: 2px solid var(--hair);
+  padding-top: 12px;
+}
+
+.mission-col.accent-1 {
+  border-top-color: var(--accent);
+}
+
+.mission-col.accent-2 {
+  border-top-color: var(--accent-2);
+}
+
+.mission-title {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+
+.mission-desc {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink2);
+  margin: 0;
+}
+
+/* Sections */
+.sec {
+  margin-top: 64px;
+}
+
+.sec-rule {
+  padding-top: 28px;
+  border-top: 1px solid var(--hair);
+}
+
+/* Step Header Layout */
+.step-time {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent-text);
+  white-space: nowrap;
+  display: inline-block;
+  margin-bottom: 6px;
+}
+
+.cp-line {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--accent);
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.cp-line strong {
+  color: var(--accent-text);
+}
+
+/* Code Blocks (Open, hairline only) */
+pre.code {
+  margin: 14px 0 0;
+  padding: 14px 0 14px 18px;
+  border-left: 3px solid var(--accent);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 13px;
+  line-height: 1.62;
+  color: var(--ink);
+  overflow-x: auto;
+  background: transparent;
+}
+
+pre.code.amber {
+  border-left-color: var(--accent-2);
+}
+
+/* Lists */
+ul.clean, ol.clean {
+  margin: 12px 0 0;
+  padding-left: 20px;
+  color: var(--ink2);
+}
+
+ul.clean li, ol.clean li {
+  margin-bottom: 10px;
+  line-height: 1.65;
+}
+
+ul.clean li strong, ol.clean li strong {
+  color: var(--ink);
+}
+
+/* Figures & SVG */
+figure {
+  margin: 24px 0 0;
+  padding: 0;
+}
+
+.fig-title {
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.4;
+  color: var(--ink);
+  margin-bottom: 12px;
+}
+
+figcaption {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--mute);
+}
+
+svg.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Open Tables (max 3) */
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 18px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+
+thead th {
+  font-family: "IBM Plex Mono", "Noto Sans SC", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 10px 14px 10px 0;
+  border-bottom: 2px solid var(--ink);
+  white-space: nowrap;
+}
+
+tbody td {
+  padding: 13px 14px 13px 0;
+  border-bottom: 1px solid var(--hair);
+  color: var(--ink2);
+  vertical-align: top;
+  line-height: 1.55;
+}
+
+tbody td:first-child {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.num {
+  font-family: "IBM Plex Mono", monospace;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.tag-teal {
+  color: var(--accent-text);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tag-amber {
+  color: var(--accent-2-text);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Full-Bleed Dark Band (Max 1) */
+.dark-band {
+  margin: 68px calc(-1 * clamp(24px, 8.5vw, 112px)) 0;
+  padding: 52px clamp(24px, 8.5vw, 112px);
+  background: #0F172A;
+  color: #F8FAFC;
+}
+
+.dark-band h2,
+.dark-band h3 {
+  color: #FFFFFF;
+}
+
+.dark-band p {
+  color: #CBD5E1;
+  font-size: 15px;
+}
+
+.dark-band code {
+  background: #1E293B;
+  color: #5EEAD4;
+}
+
+.dark-col {
+  border-top: 1px solid #334155;
+  padding-top: 14px;
+}
+
+/* Pull Quote */
+.pull-quote {
+  margin: 56px 0 0;
+  padding: 20px 0 20px 24px;
+  border-left: 3px solid var(--accent);
+  max-width: 62ch;
+}
+
+.pull-quote p {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.55;
+  color: var(--ink);
+  margin: 0;
+}
+
+/* Sources */
+.sources ol {
+  margin: 14px 0 0;
+  padding-left: 22px;
+  font-size: 14px;
+  color: var(--ink2);
+}
+
+.sources li {
+  margin-bottom: 8px;
+}
+
+@media (max-width: 900px) {
+  .col-8, .col-7, .col-6, .col-5, .col-4, .col-3 {
+    grid-column: 1 / -1;
+  }
+}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="grid">
+    <div class="col-12">
+      <h1>A 股场外信息源接入与清洗：90 分钟课堂实战指导书</h1>
+      <p class="deck">本节课你将参考开源项目 <a href="https://github.com/rockbenben/juflow" target="_blank" rel="noopener noreferrer">rockbenben/juflow</a> 的适配器与信息流结构，在 90 分钟内亲手搭建一条「输入股票代码/关键词 → 抓取真实场外文本 → 去重清洗入库 → 前端展示」的完整数据流水线。</p>
+    </div>
+  </div>
+
+  <div class="grid mission-strip">
+    <div class="col-4 mission-col accent-1">
+      <div class="mission-title">硬性底线（72 分钟内必达）</div>
+      <p class="mission-desc">稳定接入至少 1 类真实 A 股场外数据源（如个股财经新闻或上市公司公告），完成基础清洗与幂等去重，最终在前端页面展示。</p>
+    </div>
+    <div class="col-4 mission-col accent-2">
+      <div class="mission-title">自由发挥（第 72–82 分钟加分项）</div>
+      <p class="mission-desc">多源信息聚合、定时自动抓取、按相关性/热度排序、接入搜索 API 获取实时热点——任选 1 至 2 项完成即可。</p>
+    </div>
+    <div class="col-4 mission-col">
+      <div class="mission-title">极简交付（第 82–90 分钟提交）</div>
+      <p class="mission-desc">① 更新后的代码（Git 仓库或压缩包）；② 任意 1 只自选股的「原始数据 vs. 清洗后前端展示」对比截图或 30 秒录屏。</p>
+    </div>
+  </div>
+</header>
+
+<section class="sec">
+  <div class="grid">
+    <div class="col-12">
+      <h2>你的 90 分钟通关路线图：守住三个检查点就不会掉队</h2>
+      <p class="measure">不要试图一口气把前后端全写完再运行。请严格按以下三个检查点（Checkpoint）推进：每通过一个检查点，立刻保存进度或提交一次 Git Commit，确保最差情况下也有可运行的成品。</p>
+    </div>
+  </div>
+
+  <figure class="col-12">
+    <div class="fig-title">先跑通单脚本抓取，再做清洗入库，最后接通前端与进阶功能</div>
+    <svg class="chart" viewBox="0 0 720 185" width="100%" role="img" aria-label="90分钟课堂学生通关路线与三个检查点示意图">
+      <!-- Track line -->
+      <line x1="48" y1="64" x2="672" y2="64" stroke="#CBD5E1" stroke-width="4"/>
+      <line x1="48" y1="64" x2="496" y2="64" stroke="#0F766E" stroke-width="4"/>
+      <line x1="496" y1="64" x2="672" y2="64" stroke="#B45309" stroke-width="4" stroke-dasharray="6,4"/>
+
+      <!-- Node 1: 0m -->
+      <circle cx="48" cy="64" r="9" fill="#0F172A"/>
+      <text x="48" y="36" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600" fill="#0F172A">00m</text>
+      <text x="48" y="96" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#0F172A">环境起步</text>
+      <text x="48" y="116" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">选好轨道</text>
+
+      <!-- Node 2: 30m CP1 -->
+      <circle cx="204" cy="64" r="11" fill="#0F766E"/>
+      <text x="204" y="36" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600" fill="#0D4F4B">30m · CP1</text>
+      <text x="204" y="96" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#0D4F4B">拿到真实原文</text>
+      <text x="204" y="116" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">命令行打印 ≥10 条</text>
+
+      <!-- Node 3: 55m CP2 -->
+      <circle cx="360" cy="64" r="11" fill="#0F766E"/>
+      <text x="360" y="36" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600" fill="#0D4F4B">55m · CP2</text>
+      <text x="360" y="96" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#0D4F4B">清洗去重入库</text>
+      <text x="360" y="116" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">连跑两次不重复</text>
+
+      <!-- Node 4: 72m CP3 -->
+      <circle cx="496" cy="64" r="12" fill="#0F766E" stroke="#0F172A" stroke-width="2"/>
+      <text x="496" y="36" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600" fill="#0D4F4B">72m · CP3</text>
+      <text x="496" y="96" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#0D4F4B">前端展示达标</text>
+      <text x="496" y="116" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">硬性底线全部完成</text>
+
+      <!-- Node 5: 82m Stretch -->
+      <circle cx="592" cy="64" r="9" fill="#B45309"/>
+      <text x="592" y="36" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600" fill="#78350F">82m</text>
+      <text x="592" y="96" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#78350F">自由发挥</text>
+      <text x="592" y="116" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">四选一加分</text>
+
+      <!-- Node 6: 90m Submit -->
+      <circle cx="672" cy="64" r="10" fill="#0F172A"/>
+      <text x="672" y="36" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600" fill="#0F172A">90m</text>
+      <text x="672" y="96" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#0F172A">极简交付</text>
+      <text x="672" y="116" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">代码 + 对比图</text>
+
+      <!-- Bottom note -->
+      <text x="48" y="160" font-family="Noto Sans SC, sans-serif" font-size="13" fill="#475569">节奏提醒：若在第 25 分钟仍未拿到真实数据，立刻举手切换备选数据源，绝不在单个反爬页面死磕。</text>
+    </svg>
+    <figcaption>建议每完成一个 CP 节点，立即记录一次终端输出或截图留底。</figcaption>
+  </figure>
+</section>
+
+<section class="sec sec-rule">
+  <div class="grid">
+    <div class="col-5">
+      <span class="step-time">00:00 – 00:12 · 课前起步</span>
+      <h2>选定开发轨道，并快速浏览 JuFlow 四个参考文件</h2>
+      <p>参考仓库 <a href="https://github.com/rockbenben/juflow" target="_blank" rel="noopener noreferrer">rockbenben/juflow</a> 是一个完整的 Docker 化全栈项目。请根据你电脑的当前环境，在 3 分钟内二选一：</p>
+      <ul class="clean">
+        <li><strong>轨道 A（轻量直跑版，推荐大多数同学）：</strong>直接用本机 Python 3 + FastAPI + SQLite + 单页 HTML/Vue，复用 JuFlow 的适配器与清洗设计思路，3 分钟即可开写，零 Docker 报错风险。</li>
+        <li><strong>轨道 B（JuFlow 全量扩展版，适合熟悉 Docker 的同学）：</strong>克隆 <code>rockbenben/juflow</code>，执行 <code>docker compose up -d</code>，直接在 <code>backend/app/adapters/</code> 与 <code>frontend/src/views/FeedView.vue</code> 中扩展新模块。</li>
+      </ul>
+    </div>
+    <div class="col-7">
+      <h3>开写前只需重点看懂 JuFlow 的 4 个位置</h3>
+      <ul class="clean">
+        <li><strong><a href="https://github.com/rockbenben/juflow/tree/main/backend/app/adapters" target="_blank" rel="noopener noreferrer">backend/app/adapters/</a>：</strong>重点扫一眼 <code>scraper_base.py</code> 和 <code>eastmoney_adapter.py</code>，学习如何把「请求 + 解析」封装成统一返回结构。</li>
+        <li><strong><code>backend/app/services/text_utils.py</code>：</strong>参考文本去噪、空白折叠与摘要截断的处理思路。</li>
+        <li><strong><code>backend/app/models/article.py</code>：</strong>参考文章入库字段设计（标题、正文、原文链接、发布时间、唯一去重约束）。</li>
+        <li><strong><a href="https://github.com/rockbenben/juflow/tree/main/frontend/src" target="_blank" rel="noopener noreferrer">frontend/src/views/FeedView.vue</a>：</strong>参考信息流列表与阅读区的交互排布，以及使用 DOMPurify 防止抓回的 HTML 触发 XSS。</li>
+      </ul>
+      <pre class="code"># 轨道 A 极简目录结构参考（建议直接按此建文件夹）
+a-share-intel/
+├── backend/
+│   ├── adapter.py       # Step 1: 真实场外源抓取适配器
+│   ├── cleaner.py       # Step 2: 文本清洗与 sha256 去重
+│   ├── db.py            # Step 2: SQLite / SQLAlchemy 建表与读写
+│   └── main.py          # Step 3: FastAPI 接口 (/api/intel/fetch, /api/intel)
+└── frontend/
+    └── index.html       # Step 3: 输入框 + 列表 + 原始/清洗对比视图</pre>
+    </div>
+  </div>
+</section>
+
+<section class="sec sec-rule">
+  <div class="grid">
+    <div class="col-5">
+      <span class="step-time">00:12 – 00:30 · STEP 1</span>
+      <h2>接入 1 类真实 A 股场外源，先在命令行拿到原文</h2>
+      <p>本步骤目标是写一个独立的抓取模块，输入 A 股 6 位代码（如 <code>600519</code> 贵州茅台、<code>300750</code> 宁德时代）或关键词，拉取真实非结构化文本。</p>
+      <p><strong>新手避坑首推源：</strong>优先选<strong>东方财富个股新闻/资讯接口</strong>或<strong>巨潮资讯网（CNINFO）公告检索接口</strong>——无需登录 Cookie、返回结构规整、教室同 IP 下不易被封。雪球/股吧热帖反爬较强，建议留到第 4 步进阶再做。</p>
+      <p><strong>防封 IP 黄金技巧：</strong>第一次请求成功后，顺手把原始响应保存成 <code>sample_raw.json</code>；接下来写清洗和解析逻辑时直接读本地文件，全部调通后再连在线接口！</p>
+      <div class="cp-line"><strong>CP1 验收标准（30 分钟）：</strong>终端执行 <code>python adapter.py 600519</code>，成功打印出至少 10 条包含真实标题、发布时间、原文链接和原始正文的记录。</div>
+    </div>
+    <div class="col-7">
+      <h3>参考代码骨架：统一适配器接口（adapter.py）</h3>
+      <pre class="code">from dataclasses import dataclass
+from typing import List
+import httpx, json
+
+@dataclass
+class RawIntelItem:
+    stock_code: str      # 股票代码或关键词，如 "600519"
+    source: str          # 来源标识，如 "eastmoney_news" / "cninfo_ann"
+    title: str           # 原始标题
+    raw_content: str     # 原始 HTML 或未清洗摘要/正文
+    url: str             # 原文直达链接
+    published_at: str    # 原始时间字符串
+
+class BaseStockAdapter:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Referer": "https://www.eastmoney.com/"
+    }
+
+    def fetch(self, query: str, limit: int = 15) -> List[RawIntelItem]:
+        """输入股票代码或关键词，返回原始非结构化记录列表"""
+        raise NotImplementedError
+
+# 调试提示：在子类中调用 httpx.get(..., headers=self.headers, timeout=10)
+# 拿到第一份真实响应后立刻落盘：
+# Path("sample_raw.json").write_text(resp.text, encoding="utf-8")</pre>
+    </div>
+  </div>
+</section>
+
+<section class="sec sec-rule">
+  <div class="grid">
+    <div class="col-6">
+      <span class="step-time">00:30 – 00:55 · STEP 2</span>
+      <h2>文本清洗、双层去重与结构化入库</h2>
+      <p>拿到原始文本后，你会发现里面混杂着大量 HTML 标签（如 <code>&lt;p&gt;</code>、<code>&amp;nbsp;</code>）、尾部免责声明以及被不同频道转载的重复快讯。请完成以下四件事：</p>
+      <ol class="clean">
+        <li><strong>去除标签与空白：</strong>用 <code>BeautifulSoup(raw, "html.parser").get_text()</code> 剥离标签，并用正则将连续空格和多余空行压缩为单个换行。</li>
+        <li><strong>剔除金融噪点模板：</strong>用正则删掉「（文章来源：XXX）」「免责声明：本文仅供参考，不构成投资建议」等固定废话。</li>
+        <li><strong>规范化时间与代码：</strong>统一成 <code>YYYY-MM-DD HH:MM</code> 格式；把 <code>SH600519</code> / <code>600519.SH</code> 统一清洗为 <code>600519</code>。</li>
+        <li><strong>双字段入库 + 幂等去重：</strong>数据库表中<strong>同时保存 <code>raw_content</code> 和 <code>clean_content</code></strong>（方便最后截图对比），并对 <code>content_hash</code> 建唯一索引（<code>UNIQUE</code>），重复插入时自动跳过。</li>
+      </ol>
+      <div class="cp-line"><strong>CP2 验收标准（55 分钟）：</strong>对同一只股票连续运行两次抓取入库脚本，第二次新增条数必须为 <code>0</code>（证明去重生效），且数据库中能同时查到原始文本与清洗后文本。</div>
+    </div>
+    <div class="col-6">
+      <h3>清洗函数与 SQLite 建表参考（cleaner.py / db.py）</h3>
+      <pre class="code">import hashlib, re
+from bs4 import BeautifulSoup
+
+NOISE_PATTERNS = [
+    r"（文章来源：[^）]+）",
+    r"免责声明[:：].*$",
+    r"点击查看原文.*$"
+]
+
+def clean_text(raw: str) -> str:
+    text = BeautifulSoup(raw or "", "html.parser").get_text(separator="\n")
+    for pat in NOISE_PATTERNS:
+        text = re.sub(pat, "", text, flags=re.S)
+    text = re.sub(r"[ \t\u3000]+", " ", text)
+    text = re.sub(r"\n{2,}", "\n", text)
+    return text.strip()
+
+def make_hash(stock_code: str, title: str, pub_date: str) -> str:
+    key = f"{stock_code.strip()}|{title.strip()}|{pub_date[:10]}"
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()</pre>
+      <pre class="code amber">-- SQLite 建表语句（INSERT OR IGNORE 天然幂等去重）
+CREATE TABLE IF NOT EXISTS stock_intel (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  stock_code   TEXT NOT NULL,
+  source       TEXT NOT NULL,
+  title        TEXT NOT NULL,
+  raw_content  TEXT NOT NULL,
+  clean_content TEXT NOT NULL,
+  url          TEXT NOT NULL,
+  content_hash TEXT NOT NULL UNIQUE,
+  published_at TEXT NOT NULL,
+  fetched_at   TEXT NOT NULL
+);</pre>
+    </div>
+  </div>
+</section>
+
+<section class="sec sec-rule">
+  <div class="grid">
+    <div class="col-5">
+      <span class="step-time">00:55 – 01:12 · STEP 3</span>
+      <h2>暴露 FastAPI 接口，在前端页面把数据亮出来</h2>
+      <p>只要暴露两个极简接口，前端就能完成完整闭环。别忘记在 FastAPI 中开启 <code>CORSMiddleware</code>，否则本地直接打开 <code>index.html</code> 调接口会被浏览器拦截。</p>
+      <p><strong>前端页面必备 4 个元素：</strong></p>
+      <ul class="clean">
+        <li><strong>查询栏：</strong>输入股票代码或关键词（如 <code>600519</code>）+「立即抓取」按钮。</li>
+        <li><strong>信息流列表：</strong>每条展示标题（可点击跳转原文）、来源标签、发布时间与清洗后正文摘要。</li>
+        <li><strong>对比切换开关：</strong>提供「清洗后文本 / 原始未清洗文本」切换视图——这一步会让你的极简交付截图非常加分。</li>
+        <li><strong>安全渲染：</strong>用纯文本节点（<code>textContent</code> / Vue <code>{{ }}</code>）或 DOMPurify 渲染正文，避免直接 <code>innerHTML</code> 插入外部网页内容。</li>
+      </ul>
+      <div class="cp-line"><strong>CP3 硬性底线验收（72 分钟）：</strong>打开浏览器输入一只自选股并点击抓取，页面成功渲染去重清洗后的真实列表，且可切换查看清洗前后对比。</div>
+    </div>
+    <div class="col-7">
+      <h3>前后端接口契约（main.py）</h3>
+      <pre class="code"># 1) 触发抓取、清洗并入库
+POST /api/intel/fetch
+Body:  { "query": "600519" }
+Resp:  {
+  "query": "600519",
+  "fetched": 15,      // 本次抓回总数
+  "inserted": 12,     // 去重后新入库数
+  "skipped": 3        // 被去重拦截的重复条数
+}
+
+# 2) 读取已结构化存储的场外信息
+GET /api/intel?query=600519&amp;source=all&amp;sort=time
+Resp:  {
+  "total": 12,
+  "items": [
+    {
+      "id": 1,
+      "stock_code": "600519",
+      "source": "eastmoney_news",
+      "title": "贵州茅台发布最新经营数据公告",
+      "raw_content": "&lt;p&gt;贵州茅台...（文章来源：东方财富）&lt;/p&gt;",
+      "clean_content": "贵州茅台...",
+      "url": "https://...",
+      "published_at": "2026-12-01 16:30"
+    }
+  ]
+}</pre>
+    </div>
+  </div>
+</section>
+
+<section class="sec sec-rule">
+  <div class="grid">
+    <div class="col-12">
+      <span class="step-time">01:12 – 01:22 · STEP 4（自由发挥）</span>
+      <h2>底线完成后，10 分钟任选 1–2 项冲击高分</h2>
+      <p class="measure">如果你在第 72 分钟前已通过 CP3，请从下表挑选最感兴趣的一项快速落地；若底线尚未跑通，请优先利用这 10 分钟补齐底线，切忌舍本逐末。</p>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>自由发挥方向</th>
+          <th>难度</th>
+          <th>10 分钟快速落地思路</th>
+          <th>验收演示亮点</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>A · 多源信息聚合</td>
+          <td><span class="tag-teal">★★☆ 推荐</span></td>
+          <td>再写第 2 个适配器（如「东方财富新闻 + 巨潮公告」），参考 JuFlow <code>adapters/registry.py</code> 循环调用并统一写入 <code>stock_intel</code> 表。</td>
+          <td>前端可按「全部 / 新闻 / 公告」来源标签一键过滤。</td>
+        </tr>
+        <tr>
+          <td>B · 定时自动抓取</td>
+          <td><span class="tag-teal">★★☆ 推荐</span></td>
+          <td>轨道 A 用 <code>APScheduler</code> 每 5 分钟轮询自选股列表；轨道 B 直接在 JuFlow <code>tasks/scheduler_task.py</code> 注册定时任务。</td>
+          <td>终端打印定时轮询日志，前端显示「上次自动更新于 HH:MM」。</td>
+        </tr>
+        <tr>
+          <td>C · 相关性 / 热度排序</td>
+          <td><span class="tag-amber">★★☆ 实用</span></td>
+          <td>计算简易得分：<code>score = 标题命中关键词×5 + 24h内新鲜度×3 + 评论/阅读数权重</code>，在 <code>GET /api/intel</code> 支持 <code>?sort=hot</code>。</td>
+          <td>前端切换「按时间 / 按热度」，列表顺序实时重排。</td>
+        </tr>
+        <tr>
+          <td>D · 搜索 API 实时热点</td>
+          <td><span class="tag-amber">★★★ 拓展</span></td>
+          <td>调用 Tavily / Bocha / Serper 搜索 API 检索「股票名 + 最新研报/催化」，将返回片段转为 <code>RawIntelItem</code> 并入同一数据流。</td>
+          <td>能抓到全网最新突发消息，补充单一财经站点的盲区。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="dark-band">
+  <div class="grid">
+    <div class="col-12">
+      <h2>常见报错 1 分钟急救包（卡壳超 3 分钟先查这里）</h2>
+      <p class="measure">课堂时间紧迫，遇到以下四类高频报错时直接套用对应解法，不要在搜索引擎里漫无目的地翻帖。</p>
+    </div>
+  </div>
+
+  <div class="grid" style="margin-top: 26px;">
+    <div class="col-3 dark-col">
+      <h3>1. 接口返回 403 / 429 或空页面</h3>
+      <p>补齐 <code>User-Agent</code> 与 <code>Referer</code> 请求头；切记调试清洗时改读本地 <code>sample_raw.json</code>，避免 1 分钟连发几十次请求。若教室 IP 已被封，立刻向老师领取兜底快照或换备选源。</p>
+    </div>
+    <div class="col-3 dark-col">
+      <h3>2. 抓回中文全是乱码（Ã¥Â...）</h3>
+      <p>检查响应编码：在 <code>httpx</code> / <code>requests</code> 中显式设置 <code>resp.encoding = "utf-8"</code>（部分老站点为 <code>gbk</code> 或 <code>gb18030</code>）；写文件时务必加 <code>encoding="utf-8"</code>。</p>
+    </div>
+    <div class="col-3 dark-col">
+      <h3>3. 前端请求报 CORS 跨域错误</h3>
+      <p>在 FastAPI 的 <code>main.py</code> 中挂载 <code>CORSMiddleware</code>，允许 <code>allow_origins=["*"]</code>、<code>allow_methods=["*"]</code>、<code>allow_headers=["*"]</code>，重启 uvicorn 后强制刷新浏览器。</p>
+    </div>
+    <div class="col-3 dark-col">
+      <h3>4. 连点两次抓取，列表数据翻倍</h3>
+      <p>确认建表语句中 <code>content_hash</code> 带 <code>UNIQUE</code> 约束，且插入语句使用 <code>INSERT OR IGNORE</code>；若哈希里拼进了毫秒级 <code>fetched_at</code>，请改为只用「代码 + 标题 + 发布日期」。</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="grid">
+    <div class="col-12">
+      <span class="step-time">01:22 – 01:30 · STEP 5（极简交付）</span>
+      <h2>下课前 5 分钟：对照清单打包提交两件套</h2>
+      <p class="measure">本课不写长篇实验报告，只收最能证明你跑通闭环的「极简两件套」。提交前请逐项打勾自查，确认无误后再上传至课程平台或提交 Git 链接。</p>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>交付物编号</th>
+          <th>必需内容</th>
+          <th>自检通过标准</th>
+          <th>建议命名格式</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>交付物 1 · 更新后的代码</td>
+          <td>完整可运行的后端抓取/清洗/接口代码 + 前端页面（如基于 JuFlow 改造，仅需提交含个人 Commit 的仓库链接或增量文件）。</td>
+          <td>删除本地 <code>.db</code> 后重新运行仍能建表并抓通；代码中不含个人敏感 API Key（请放 <code>.env</code>）。</td>
+          <td class="num">学号_姓名_ashare_code.zip</td>
+        </tr>
+        <tr>
+          <td>交付物 2 · 展示截图或录屏</td>
+          <td>任意 1 只自选股（如 <code>600519</code>）的：① 原始未清洗数据片段；② 清洗去重后的前端页面完整展示。</td>
+          <td>图/视频中能清晰看清股票代码、真实发布时间、去重统计（如新增/跳过条数）及清洗前后的文本变化。</td>
+          <td class="num">学号_姓名_600519_demo.png / .mp4</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <blockquote class="pull-quote">
+    <p>交付前最后 10 秒灵魂一问：如果助教现在在你的输入框里敲入另一只股票代码（比如 000001），你的页面能正常抓出真实且干净的新数据吗？能，就稳过！</p>
+  </blockquote>
+</section>
+
+<section class="sec sec-rule sources">
+  <h2>参考代码仓库与文档</h2>
+  <ol>
+    <li><a href="https://github.com/rockbenben/juflow" target="_blank" rel="noopener noreferrer">rockbenben/juflow（聚流 JuFlow）仓库主页</a> — 整体项目说明与 Docker 快速启动方式。</li>
+    <li><a href="https://github.com/rockbenben/juflow/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">JuFlow CONTRIBUTING.md</a> — 适配器基类（<code>RsshubBaseAdapter</code> / <code>DirectRssBaseAdapter</code> / <code>ScraperBaseAdapter</code>）开发规范。</li>
+    <li><a href="https://github.com/rockbenben/juflow/tree/main/backend/app/adapters" target="_blank" rel="noopener noreferrer">JuFlow backend/app/adapters</a> — 东方财富、同花顺、淘股吧等平台适配器参考源码。</li>
+    <li><a href="https://github.com/rockbenben/juflow/tree/main/frontend/src" target="_blank" rel="noopener noreferrer">JuFlow frontend/src</a> — 前端信息流与正文安全渲染（DOMPurify）组件参考。</li>
+  </ol>
+</section>
+
+</body>
+</html>
