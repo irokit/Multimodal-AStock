@@ -35,6 +35,9 @@ StockPulse 是一个前后端分离的股票与全球市场看板。前端使用
 │   ├── app/main.py                      # FastAPI、CORS 与路由
 │   ├── app/models.py                    # Pydantic 响应模型
 │   ├── app/market_data.py               # 确定性 Mock 行情适配器
+│   ├── app/stock_intel.py               # 场外信息主流程：清洗、去重与入库
+│   ├── app/search_api.py                # 博查 Web Search 适配器
+│   └── app/scheduler.py                 # 定时抓取调度
 ├── Docs/api-contract.md                 # API 契约
 └── README.md
 ```
@@ -82,6 +85,7 @@ npm run dev
 |---|---|---|
 | `CORS_ORIGINS` | 本地 Vite 来源 | 逗号分隔的前端允许来源 |
 | `PORT` | `8000` | 服务监听端口 |
+| `BOCHA_API_KEY` | 空 | 博查 AI 开放平台的 Web Search 密钥，启用「全网搜索热点」资讯源时必填 |
 
 前端可在 `frontend/.env` 设置 `VITE_API_BASE_URL`。本地开发留空即可使用 Vite 代理。前后端分开部署时，设置为后端根地址，末尾不要加 `/`。
 
@@ -93,6 +97,41 @@ npm run dev
 
 资金流、国际指数微图、商品和债券栏目前使用前端演示数据。当前 API 契约覆盖健康检查、股票搜索、报价和历史数据。
 
+## 场外信息与搜索适配器
+
+场外信息模块把三类非交易所数据统一成同一套 `RawIntelItem` 结构，共用清洗、去重和 SQLite 存储流程（`backend/app/stock_intel.py`）：
+
+| 数据源 | `source` 取值 | 适配器 | 说明 |
+|---|---|---|---|
+| 上市公司公告 | `announcement` | `stock_intel.py` | 东方财富公告接口，下载 PDF 后解析正文 |
+| 股吧热帖 | `hot_post` | `stock_intel.py` | 东方财富股吧帖子，按阅读与评论数计算热度 |
+| 全网搜索 | `search` | `search_api.py` | 博查 Web Search API，覆盖研报、机构观点与突发消息 |
+
+各适配器实现同一个 `fetch(code, limit)` 方法，返回 `RawIntelItem` 列表，由 `fetch_and_store` 统一清洗、去重并写入 SQLite。去重键按数据源特性分别设计：公告用「代码 + 标题 + 日期」，搜索用稳定链接。
+
+搜索适配器的检索词由股票名称与代码拼接而成（例如「贵州茅台 600519 最新 研报 催化」），返回的网页标题、摘要、链接和发布时间被转换为 `RawIntelItem`。股票名称优先取自内置标的表，其次从已入库的公告标题解析。
+
+启用搜索源需在 `backend/.env` 中填写密钥：
+
+```dotenv
+BOCHA_API_KEY=sk-xxxxxxxx
+```
+
+密钥可在 [博查 AI 开放平台](https://open.bochaai.com) 的「API KEY 管理」中创建。未配置时该数据源返回 503 提示，其余两个数据源不受影响。`.env` 文件请保存为无 BOM 的 UTF-8 编码，否则首个配置项会带上不可见字符。
+
+### 定时抓取
+
+`backend/app/scheduler.py` 用 APScheduler 按固定间隔轮询关注列表，把结果写入同一张表。服务启动时自动开始，可用环境变量调整：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `INTEL_SCHEDULER_ENABLED` | `1` | 设为 `0` 可关闭定时任务 |
+| `INTEL_WATCHLIST` | `600519,300750,000001,002594` | 逗号分隔的关注股票 |
+| `INTEL_SOURCES` | `announcement,hot_post,search` | 逗号分隔的数据源 |
+| `INTEL_INTERVAL_MINUTES` | `30` | 轮询间隔（分钟） |
+
+调度状态可通过 `GET /api/v1/intel/scheduler` 查询。
+
 ## API 接口
 
 API 前缀为 `/api/v1`。完整 JSON 示例见 [Docs/api-contract.md](Docs/api-contract.md)。
@@ -103,6 +142,9 @@ API 前缀为 `/api/v1`。完整 JSON 示例见 [Docs/api-contract.md](Docs/api-
 | `GET` | `/api/v1/stocks/search?q=002910` | 搜索内置代码或名称，空查询返回全部标的 |
 | `GET` | `/api/v1/stocks/{symbol}/quote` | 报价、涨跌和 OHLCV 摘要 |
 | `GET` | `/api/v1/stocks/{symbol}/history?range=3M` | 升序 OHLCV 历史点，周期为 `1M`、`3M` 或 `1Y` |
+| `GET` | `/api/v1/intel?query=600519&source=search&sort=time` | 已存的场外信息，`source` 为 `all`、`announcement`、`hot_post` 或 `search` |
+| `POST` | `/api/v1/intel/fetch` | 抓取并入库，`body` 为 `{ query, source, limit }` |
+| `GET` | `/api/v1/intel/scheduler` | 定时抓取任务的状态与最近一轮结果 |
 
 ```bash
 curl http://localhost:8000/api/v1/health

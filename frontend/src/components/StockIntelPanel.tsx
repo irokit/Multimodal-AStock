@@ -1,8 +1,37 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, type IntelSort, type StockIntelItem } from '../api'
+import { api, type IntelKind, type IntelSort, type StockIntelItem } from '../api'
 
-type IntelKind = 'announcement' | 'hot_post'
 type Props = { initialCode: string; kind: IntelKind }
+
+const KIND_META: Record<IntelKind, { title: string; label: string; action: string; description: string; empty: string; busy: string; eyebrow: string }> = {
+  announcement: {
+    title: '个股公告情报',
+    label: '东方财富公告',
+    action: '抓取公告',
+    description: '抓取上市公司公告，保留原文并清理格式与固定声明。',
+    empty: '暂无已存公告，输入 6 位 A 股代码后抓取。',
+    busy: '正在连接东方财富公告源…',
+    eyebrow: 'EASTMONEY · A-SHARE',
+  },
+  hot_post: {
+    title: '股吧热帖',
+    label: '东方财富股吧热帖',
+    action: '抓取热帖',
+    description: '抓取个股股吧热帖正文，可按发布时间或互动热度排序，并清理网页标记与重复文本。',
+    empty: '暂无已存热帖，输入 6 位 A 股代码后抓取。',
+    busy: '正在连接东方财富股吧源…',
+    eyebrow: 'EASTMONEY · A-SHARE',
+  },
+  search: {
+    title: '全网搜索热点',
+    label: '博查全网搜索',
+    action: '搜索全网',
+    description: '通过博查搜索接口检索该股的全网资讯，覆盖研报、机构观点与突发消息，补充单一财经站点的盲区。',
+    empty: '暂无已存搜索结果，输入 6 位 A 股代码后搜索。',
+    busy: '正在检索全网资讯…',
+    eyebrow: 'BOCHA · WEB SEARCH',
+  },
+}
 
 export function StockIntelPanel({ initialCode, kind }: Props) {
   const [query, setQuery] = useState(initialCode)
@@ -19,7 +48,7 @@ export function StockIntelPanel({ initialCode, kind }: Props) {
       setItems(result.items)
       setError('')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '读取公告失败')
+      setError(reason instanceof Error ? reason.message : '读取失败')
     }
   }
 
@@ -45,7 +74,14 @@ export function StockIntelPanel({ initialCode, kind }: Props) {
       await load(result.query, sort)
       setMessage(`抓取 ${result.fetched} 条，新增 ${result.inserted} 条，重复跳过 ${result.skipped} 条`)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '抓取公告失败')
+      const status = (reason as { status?: number } | null)?.status
+      if (status === 404) {
+        // 该股票在此数据源下没有记录，按中性提示处理而不是报错。
+        setMessage('该股票在此数据源下暂无记录')
+        await load(code, sort)
+      } else {
+        setError(reason instanceof Error ? reason.message : '抓取失败')
+      }
     } finally {
       setBusy(false)
     }
@@ -61,22 +97,21 @@ export function StockIntelPanel({ initialCode, kind }: Props) {
   }
 
   const isHotPost = kind === 'hot_post'
-  const sectionTitle = isHotPost ? '股吧热帖' : '个股公告情报'
-  const sourceLabel = isHotPost ? '东方财富股吧热帖' : '东方财富公告'
+  const meta = KIND_META[kind]
   const sortOptions: { value: IntelSort; label: string }[] = isHotPost
     ? [{ value: 'time', label: '按时间' }, { value: 'hot', label: '按热度' }]
     : [{ value: 'time', label: '按时间' }]
 
   return <section className="stock-intel-section" aria-labelledby="intel-title">
       <header className="intel-header">
-        <div><span className="intel-eyebrow">EASTMONEY · A-SHARE</span><h2 id="intel-title">{sectionTitle}</h2></div>
-        <span className="intel-source-mark">{sourceLabel}</span>
+        <div><span className="intel-eyebrow">{meta.eyebrow}</span><h2 id="intel-title">{meta.title}</h2></div>
+        <span className="intel-source-mark">{meta.label}</span>
       </header>
-      <p className="intel-description">{isHotPost ? '抓取个股股吧热帖正文，可按发布时间或互动热度排序，并清理网页标记与重复文本。' : '抓取上市公司公告，保留原文并清理格式与固定声明。'}</p>
+      <p className="intel-description">{meta.description}</p>
       <form className="intel-search" onSubmit={submit}>
         <label htmlFor="intel-code">A 股代码</label>
         <input id="intel-code" value={query} onChange={event => setQuery(event.target.value)} placeholder="例如 600519" maxLength={12} />
-        <button type="submit" className="intel-fetch" disabled={busy}>{busy ? '抓取中…' : isHotPost ? '抓取热帖' : '抓取公告'}</button>
+        <button type="submit" className="intel-fetch" disabled={busy}>{busy ? '抓取中…' : meta.action}</button>
         {sortOptions.length > 1 && <div className="intel-sort-wrap">
           <div className="intel-sort" role="group" aria-label="排序方式">
             {sortOptions.map(option => <button
@@ -97,7 +132,7 @@ export function StockIntelPanel({ initialCode, kind }: Props) {
             {item.author && <span>{item.author}</span>}
             <span>{item.published_at || '时间未知'}</span>
             {isHotPost && <span>热度 {item.heat_score.toLocaleString('zh-CN')}</span>}
-            <span>{sourceLabel}</span>
+            <span>{meta.label}</span>
           </div>
           <h3><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h3>
           <div className="intel-content-head">
@@ -106,9 +141,9 @@ export function StockIntelPanel({ initialCode, kind }: Props) {
           </div>
           <pre className="intel-content">{rawIds.has(item.id) ? item.raw_content : item.clean_content}</pre>
         </article>)}
-        {!items.length && !busy && !error && <div className="intel-empty">暂无已存{isHotPost ? '热帖' : '公告'}，输入 6 位 A 股代码后抓取。</div>}
-        {busy && !items.length && <div className="intel-empty">正在连接东方财富{isHotPost ? '股吧' : '公告'}源…</div>}
+        {!items.length && !busy && !error && <div className="intel-empty">{meta.empty}</div>}
+        {busy && !items.length && <div className="intel-empty">{meta.busy}</div>}
       </div>
-      <footer className="intel-footer">来源：{sourceLabel} · 原始响应以文本安全展示</footer>
+      <footer className="intel-footer">来源：{meta.label} · 原始响应以文本安全展示</footer>
   </section>
 }

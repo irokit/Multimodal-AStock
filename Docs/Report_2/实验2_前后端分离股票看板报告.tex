@@ -44,6 +44,7 @@
   breaklines=true,
   breakatwhitespace=true,
   tabsize=3,
+  escapeinside={(*@}{@*)},
 }
 
 \lstdefinelanguage{TypeScript}{
@@ -251,11 +252,11 @@ async function get<T>(path: string): Promise<T> {
 > tsc -b && vite build
 
 vite v6.4.6 building for production...
-✓ 40 modules transformed.
-dist/index.html                   0.84 kB │ gzip:  0.48 kB
-dist/assets/index-DW3TZ3wx.css   17.78 kB │ gzip:  3.97 kB
-dist/assets/index-D-_EVtKm.js   417.82 kB │ gzip:132.39 kB
-✓ built in 1.34s
+(*@$\checkmark$@*) 40 modules transformed.
+dist/index.html                   0.84 kB (*@$\vert$@*) gzip:  0.48 kB
+dist/assets/index-DW3TZ3wx.css   17.78 kB (*@$\vert$@*) gzip:  3.97 kB
+dist/assets/index-D-_EVtKm.js   417.82 kB (*@$\vert$@*) gzip:132.39 kB
+(*@$\checkmark$@*) built in 1.34s
 \end{lstlisting}
 
 类型检查通过说明前后端的接口定义是对齐的。前端的 TypeScript 类型直接来自后端的 Pydantic 模型，字段名或类型如果对不上，构建阶段就会报错，而不必等到浏览器里运行时才暴露出来。打包产物中 JavaScript 压缩后为 132 KB，对于一个包含完整图表库的单页应用来说是合理的体积，暂时不需要再做代码分割之类的优化。

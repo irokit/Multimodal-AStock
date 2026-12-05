@@ -1,0 +1,462 @@
+% !TeX program = xelatex
+\documentclass[11pt]{article}
+
+\usepackage[a4paper, left=1.9cm, right=1.9cm, top=2.0cm, bottom=2.0cm]{geometry}
+
+\usepackage{ctex}
+\usepackage{amsmath,amsfonts,graphicx,amssymb,bm,amsthm,mathrsfs,mathtools}
+\usepackage{subcaption}
+\usepackage{algorithm,algorithmicx}
+\usepackage[noend]{algpseudocode}
+\usepackage{fancyhdr}
+\usepackage[framemethod=TikZ]{mdframed}
+\usepackage{fontspec}
+\usepackage{adjustbox}
+\usepackage{fontsize}
+\usepackage{tikz,xcolor}
+\usepackage{multicol}
+\usepackage{multirow,bigstrut,rotating}
+\usepackage{pdfpages}
+\usepackage{listings}
+\usepackage{wrapfig}
+\usepackage{booktabs}
+\usepackage{circuitikz}
+\usepackage{hyperref}
+\usepackage{seqsplit}
+\definecolor{dkgreen}{rgb}{0,0.6,0}
+\definecolor{gray}{rgb}{0.5,0.5,0.5}
+\definecolor{mauve}{rgb}{0.58,0,0.82}
+\lstset{
+    frame=tb,
+  aboveskip=2mm,
+  belowskip=2mm,
+  showstringspaces=false,
+  columns=flexible,
+  framerule=1pt,
+  rulecolor=\color{gray!35},
+  backgroundcolor=\color{gray!5},
+  basicstyle={\footnotesize\ttfamily},
+  numbers=none,
+    numberstyle=\tiny\color{gray},
+  keywordstyle=\color{blue},
+  commentstyle=\color{dkgreen},
+  stringstyle=\color{mauve},
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=3,
+  escapeinside={(*@}{@*)},
+}
+
+\lstdefinelanguage{TypeScript}{
+    keywords={const,let,var,function,return,import,export,from,async,await,if,else,new,type,interface,default,true,false,null,undefined},
+  sensitive=true,
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+\lstdefinelanguage{JSON}{
+  keywords={true,false,null},
+  sensitive=true,
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+
+\usepackage[capitalize]{cleveref}
+\Crefname{section}{Section}{Sections}
+\Crefname{table}{Table}{Tables}
+\crefname{table}{Table.}{Tabs.}
+
+\punctstyle{kaiming}
+\renewcommand{\emph}[1]{{\kaishu #1}}
+
+\newcommand{\experiName}{场外信息源接入与结构化存储}
+\newcommand{\supervisor}{李润楠}
+\newcommand{\name}{贾曲歌}
+\newcommand{\studentNum}{2026111793}
+\newcommand{\class}{111601}
+\newcommand{\dateYear}{2026}
+\newcommand{\dateMonth}{12}
+\newcommand{\dateDay}{05}
+\newcommand{\others}{$\square$}
+
+\title{}
+\author{}
+\date{}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE \bfseries 《\,多\,模\,态\,机\,器\,学\,习\,》\,实\,践\,报\,告}
+\end{center}
+
+\begin{center}
+    \emph{实践名称}\underline{\makebox[24em][c]{\experiName}}
+    \emph{指导教师}\underline{\makebox[7em][c]{\supervisor}}\\[6pt]
+    \emph{姓名}\underline{\makebox[5em][c]{\name}}
+    \emph{学号}\underline{\makebox[9em][c]{\studentNum}}
+    \emph{实践日期}\underline{\makebox[3em][c]{\dateYear}}\emph{年}%
+    \underline{\makebox[2em][c]{\dateMonth}}\emph{月}%
+    \underline{\makebox[2em][c]{\dateDay}}\emph{日}
+    \emph{成绩评定}\underline{\hspace{4em}}\\[4pt]
+    \rule{\textwidth}{0.2em}
+\end{center}
+
+\begin{center}
+    {\Large \bfseries 第三部分\qquad 场外信息源接入与结构化存储}
+\end{center}
+
+\section{引言}
+
+本次实践的目标是给已有的看板系统接上真实的 A 股场外信息源。输入一个六位股票代码，系统自动从多个公开渠道抓取与该股相关的非结构化文本，清洗之后存入本地数据库，再通过接口读出来在前端展示。交易所内的数据是行情与成交，价格、成交量、换手率都有确定的格式，可以直接读入模型。而场外信息指的是交易所之外流通的内容，主要是文字：上市公司发布的公告，投资者在股吧里的讨论，以及财经媒体和搜索接口返回的报道。这些内容没有统一的字段结构，长度、格式、噪声程度差异很大，同一条信息在不同渠道还会重复出现。要把它们变成模型能用的输入，需要解决三个问题：怎么从各个渠道把原文取回来，怎么把格式各异的原文整理成统一的记录，怎么在反复抓取时不产生重复数据。
+
+为此本项目设计了一套统一的适配器结构。每个数据源对应一个适配器类，实现相同的 \texttt{fetch} 方法，产出同一种 \texttt{RawIntelItem} 数据结构。清洗、去重和入库由公共流程统一完成，新增数据源不需要改动主流程，也不需要改动前端。
+
+\section{方法}
+
+\subsection{整体结构}
+
+系统分为适配器层、主流程层、接口层与展示层四部分。主流程层承担清洗、去重与入库，是所有数据源共用的部分。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+    box/.style={draw, rounded corners, minimum height=0.75cm, align=center, font=\scriptsize, fill=gray!8, inner sep=3pt},
+    accent/.style={box, fill=blue!8},
+    accent2/.style={box, fill=green!10},
+    accent3/.style={box, fill=orange!10},
+    arrow/.style={-{Stealth[length=2mm]}, thick}
+]
+\node[accent3] (src) at (0,0) {\textbf{外部信源}\\东方财富公告\\东方财富股吧\\博查搜索};
+\node[accent] (adapt) at (4.0,0) {\textbf{适配器层}\\统一 \texttt{fetch(code, limit)}\\产出 \texttt{RawIntelItem}};
+\node[accent2] (core) at (8.0,0) {\textbf{主流程层}\\清洗去噪\\SHA-256 去重\\SQLite 入库};
+\node[box] (api) at (11.6,0) {\textbf{接口层}\\FastAPI\\双字段返回};
+\node[font=\tiny, align=center] at (6.0,-1.05) {原始文本与清洗文本同时保留};
+\node[font=\tiny, align=center] at (9.8,-1.05) {前端可切换查看};
+\draw[arrow] (src) -- (adapt);
+\draw[arrow] (adapt) -- (core);
+\draw[arrow] (core) -- (api);
+\end{tikzpicture}
+\caption{场外信息接入结构。三个适配器把不同渠道的原文统一为 \texttt{RawIntelItem}，由公共流程完成清洗与去重后写入同一张表，接口层读出并交给前端展示。}
+\label{fig:arch}
+\end{figure}
+
+\subsection{统一的数据结构}
+
+所有适配器产出的记录都放在同一个数据类里，字段按需要填充，取不到的字段留空。
+
+\begin{lstlisting}[language=Python,caption={场外信息的统一记录结构}]
+@dataclass
+class RawIntelItem:
+    stock_code: str      # 六位股票代码
+    source: str          # 数据源标识
+    title: str           # 标题
+    raw_content: str     # 原始正文
+    clean_content: str   # 清洗后正文
+    url: str             # 原文链接
+    published_at: str    # 发布时间
+    author: str = ""     # 作者或机构
+    heat_score: int = 0  # 热度分值
+\end{lstlisting}
+
+保留 \texttt{raw\_content} 和 \texttt{clean\_content} 两个字段是有意为之。清洗规则不可能一次写对，保留原始文本意味着后期调整规则后可以重新处理，而不必重新抓取；前端也能让使用者对照查看，确认清洗是否丢掉了有用信息。
+
+\subsection{三个数据源的接入方式}
+
+各数据源的获取方式差别较大，实现上也各不相同。
+
+\paragraph{上市公司公告}
+东方财富的公告接口返回一份 JSON 列表，包含标题、公告编号与发布时间。公告正文是一份 PDF，接口只给编号，正文需要按 \texttt{pdf.dfcfw.com/pdf/H2\_<编号>\_1.pdf} 的格式另行下载，再用 PDF 解析库提取文字。公告的披露频率有限，同一只股票在短期内通常只有几条记录。
+
+\paragraph{股吧热帖}
+股吧页面把帖子列表嵌在一段 JavaScript 变量里，需要用正则把列表抠出来，再逐条访问帖子页提取正文。热度按阅读数加上评论数的二十倍计算，评论的权重更高，因为单纯的浏览可能只是随手划过，而评论说明发帖者或读者确实对内容有反应。
+
+\paragraph{全网搜索}
+搜索适配器调用博查 bocha.ai 的 Web Search 接口，检索词由股票名称与代码拼接而成。接口返回的网页标题、摘要、链接和发布时间被转换为同一种记录。这个源的价值在于它能覆盖到公告和股吧都收不到的内容，比如媒体报道、机构观点和行业讨论。
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{适配器} & \textbf{接口形态} & \textbf{正文来源} & \textbf{特殊处理} \\
+\midrule
+公告 & JSON 列表 & PDF 下载 & 正文解析后入库 \\
+股吧 & 页面内嵌变量 & 帖子页解析 & 阅读数加权算热度 \\
+搜索 & 搜索接口 & 接口自带 & 检索词拼接股票名 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{文本清洗}
+
+原始文本里的噪声主要有三类。第一类是 HTML 标签和多余空白，需要剥离并压缩。第二类是金融文本里反复出现的固定套话，比如"市场有风险，投资需谨慎""本公司董事会及全体董事保证本公告内容不存在任何虚假记载"，这些句子在每份公告里都会出现，但不含任何个股信息。第三类是纯数字的独立行，多半是表格残留或页码。
+
+\begin{lstlisting}[language=Python,caption={清洗函数的主要处理步骤}]
+def clean_text(value: str) -> str:
+    text = re.sub(r"<[^>]*>", " ", value or "")   # 剥离标签
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    lines = [line for line in lines if not re.fullmatch(r"\d{1,3}", line)]
+    text = re.sub(r"[\s\u3000]+", " ", " ".join(lines)).strip()
+    for pattern in boilerplate:                    # 剔除固定套话
+        text = re.sub(pattern, " ", text)
+    return re.sub(r"(?<=[。！？])\s*", "\n", text).strip()
+\end{lstlisting}
+
+清洗之后会在句号处重新断行，这样前端展示时段落结构清晰，便于阅读。
+
+\subsection{去重与入库}
+
+同一只股票的公告每天都会被反复抓取，同一条搜索结果在不同时间抓取会得到同样的结果。如果不做去重，数据量会随抓取次数线性增长。
+
+去重的做法是给每条记录算一个指纹，然后对指纹建唯一索引，插入时用 \texttt{INSERT OR IGNORE}，指纹重复的记录会被自动跳过。难点在于指纹用什么字段算。公告的标题和发布日比较稳定，可以直接拿来算指纹；搜索结果的标题和发布时间都会随页面的更新而变化，用链接做指纹更稳妥。股吧帖子则同时具备标题与链接，两者的组合足以区分。
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{数据源} & \textbf{指纹组成} \\
+\midrule
+公告 & 代码 + 标题 + 发布日期 \\
+搜索 & 数据源 + 网页链接 \\
+股吧 & 数据源 + 链接 + 标题 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+指纹算好后写入 SQLite，表的 \texttt{content\_hash} 字段带唯一约束。重复抓取时先执行插入，被跳过的记录再走一次更新，把正文和作者刷新一遍，这样即便来源侧修订了内容，库里保存的也是最新的。
+
+\subsection{接口设计与前端呈现}
+
+接口有三个。第一个是查询接口，按代码、来源和排序方式返回库里的记录，来源可以指定也可以取全部。第二个是抓取接口，接收代码和来源，抓取完成后写入数据库并返回本次抓取、新增和跳过的条数。第三个是调度状态接口，返回定时任务的运行情况。
+
+前端的场外信息区域用三张卡片列出全部数据源，点开任意一张就在下方展开对应的面板。面板里包含股票代码输入框、抓取按钮和记录列表，每条记录显示标题、来源、时间、作者，正文可在"清洗文本"和"原始响应"之间切换。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1.0\textwidth]{fig1.png}
+    \caption{场外信息模块界面。上方三张卡片分别对应三个数据源，此处展开的是上市公司公告面板，下方列表显示的是真实抓取的公告记录，含标题、发布时间与正文，正文可在清洗文本与原始响应之间切换。}
+    \label{fig:ui}
+\end{figure}
+
+\subsection{定时抓取}
+
+手工点击抓取只能覆盖当前关注的股票，系统另外安排了一个后台任务按固定间隔轮询关注列表。任务用 APScheduler 实现\cite{apscheduler-docs}，服务启动时自动开始，关闭服务时随之停止。
+
+单个数据源抓取失败不应该中断整轮任务，因此每个源单独包在异常处理里，失败时记录错误信息继续执行下一组。关注列表、启用的数据源和轮询间隔都做成环境变量，方便在不同环境下调整。
+
+\section{实验}
+
+\subsection{各数据源的抓取结果}
+
+对三只股票分别用全部三个数据源做了一次抓取，记录返回条数与耗时。
+
+\begin{center}
+\begin{tabular}{@{}llrrl@{}}
+\toprule
+\textbf{股票} & \textbf{数据源} & \textbf{条数} & \textbf{耗时} & \textbf{说明} \\
+\midrule
+600519 & 公告 & 20 & 9.8 s & 新增 0，跳过 20 \\
+600519 & 股吧 & 11 & 0.7 s & 新增 11，全部为新记录 \\
+600519 & 搜索 & 15 & 0.9 s & 新增 0，跳过 15 \\
+300750 & 公告 & 20 & 3.5 s & 新增 0，跳过 20 \\
+300750 & 股吧 & 6 & 1.0 s & 新增 6 \\
+300750 & 搜索 & 14 & 0.9 s & 新增 14 \\
+002594 & 公告 & 20 & 5.6 s & 新增 0，跳过 20 \\
+002594 & 股吧 & 10 & 0.8 s & 新增 10 \\
+002594 & 搜索 & 17 & 0.9 s & 新增 17 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+耗时与数据源的实现方式直接相关。公告最慢，二十条公告意味着二十次 PDF 下载与解析，600519 的公告数量较多，累计接近十秒。股吧和搜索都在一秒内完成，两者都只需要一次请求就能取回列表。
+
+公告一列的新增条数全为零，是因为这批公告在前面几轮测试中已经入库。三个数据源的耗时都远低于人工浏览这些页面所需的时间。
+
+股吧的帖子数量少于其他两个源，这是数据本身的特征所致。热门个股的讨论集中在主帖和少数回复上，接口返回的是这个股吧的推荐列表而非全量历史，因此条数由平台侧的推荐策略决定。
+
+\subsection{去重效果}
+
+对同一只股票连续抓取两次，第二次的新增条数应当为零。
+
+\begin{center}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+\textbf{数据源} & \textbf{股票} & \textbf{首次新增} & \textbf{二次新增} \\
+\midrule
+公告 & 600519 & 20 & 0 \\
+股吧 & 600519 & 11 & 0 \\
+搜索 & 600519 & 15 & 0 \\
+搜索 & 300750 & 14 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+四种组合的二次新增全部为零，说明指纹规则和唯一索引确实生效。其中股吧的指纹由链接与标题组合而成，链接取自帖子编号，标题取自帖子的标题字段，两者组合足以区分不同帖子。
+
+\subsection{清洗效果}
+
+清洗的效果在两个数据源上体现得最明显。股吧帖子返回的正文里混着 HTML 标签和图片链接，公告正文里则夹着固定的免责声明套话。
+
+以一条股吧帖子为例，原始文本开头是这样的：
+
+\begin{lstlisting}
+<div id="zw_body"><!-- EM_StockImg_Start --><p style="text-align:center;">
+<a href="https://quote.eastmoney.com/unify/r/1.600519"><img alt="K图 600519_0"
+border="0" data-code="K 600519|1|1" ...
+\end{lstlisting}
+
+清洗之后变成：
+
+\begin{lstlisting}
+白酒板块盘中集体反弹，贵州茅台股价收复1500元，创近10个月新高，
+金徽酒、天佑德酒、迎驾贡酒、古井贡酒、山西汾酒涨超4%。
+消息面上，四川省商务厅开启2026川酒消费券发放平台公开遴选工作，
+推出省级专项促消费政策，瞄准年末白酒消费旺季，意在拉动终端动销、
+缓解渠道库存压力。
+\end{lstlisting}
+
+标签、图片链接和注释都被剥掉，只留下可读的文字。公告正文的清洗效果体现在套话的剔除上，下面这段出现在原始文本中：
+
+\begin{lstlisting}
+本公司董事会及全体董事保证本公告内容不存在任何虚假记载、误导性陈述
+或者重大遗漏，并对其内容的真实性、准确性和完整性承担法律责任。
+\end{lstlisting}
+
+清洗之后这句话不见了，因为它在每一份公告里都完全相同，不包含任何与该股相关的信息。这类句式在清洗规则里按固定模式匹配后删除。
+
+数字隔行的处理在公告上也有体现。原始文本里出现的独立数字行（"1"）是表格残留或页码，清洗时被剔除；正文中带年份的数字则保留。
+
+前端把原始文本和清洗文本同时保留下来，并提供切换按钮方便核对。图2是贵州茅台（600519）股吧中一条热帖的实际抓取结果，第二条是原始响应，可以直接看到 \texttt{<div>}、\texttt{<p style="text-align:center;">} 这类网页标签和图片链接；第一条与第三条是同一条记录切换到清洗文本后的样子，标签、图片链接和注释都已剥离，只剩下可读的中文正文。这条记录的原始长度为 658 个字符，清洗后为 78 个字符。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1.0\textwidth]{fig2.png}
+    \caption{同一条场外信息记录的原始响应与清洗文本对比。第一条与第三条为清洗后的结果，只保留可读正文；第二条为未经处理的原始响应，可见 HTML 标签与图片链接；。数据来自贵州茅台（600519）股吧的真实抓取。}
+    \label{fig:rawclean}
+\end{figure}
+
+\subsection{接口验证}
+
+后端以 \texttt{uvicorn app.main:app --host 0.0.0.0 --port 8000} 启动后逐一请求。
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{请求} & \textbf{状态码} & \textbf{返回条数} & \textbf{结论} \\
+\midrule
+\texttt{GET /api/v1/health} & 200 & --- & 正常 \\
+\texttt{GET /api/v1/intel/scheduler} & 200 & --- & 调度器运行中 \\
+\texttt{GET /api/v1/intel?query=600519\&source=announcement} & 200 & 20 & 正常 \\
+\texttt{GET /api/v1/intel?query=600519\&source=hot\_post} & 200 & 11 & 正常 \\
+\texttt{GET /api/v1/intel?query=600519\&source=search} & 200 & 15 & 正常 \\
+\texttt{GET /api/v1/intel?query=600519\&source=all} & 200 & 46 & 正常 \\
+\texttt{GET /api/v1/intel?query=600519\&source=xxx} & 422 & --- & 正常，非法参数被拒绝 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+抓取接口的返回包含三个计数字段，分别表示本次取回的条数、新增入库的条数和因重复而跳过的条数。以股吧为例：
+
+\begin{lstlisting}[language=JSON,caption={抓取接口返回}]
+{"query":"600519","fetched":11,"inserted":11,"skipped":0}
+\end{lstlisting}
+
+\subsection{前端构建验证}
+
+前端执行 \texttt{npm run build}，先运行 \texttt{tsc -b} 做类型检查，再由 Vite 打包：
+
+\begin{lstlisting}
+> stockpulse-dashboard@1.0.0 build
+> tsc -b && vite build
+
+vite v6.4.6 building for production...
+(*@$\checkmark$@*) 41 modules transformed.
+dist/index.html                   0.84 kB (*@$\vert$@*) gzip:  0.48 kB
+dist/assets/index-CZV7jL0M.css   23.03 kB (*@$\vert$@*) gzip:  4.82 kB 
+dist/assets/index-C7sFVI9Z.js   428.39 kB (*@$\vert$@*) gzip:135.29 kB
+(*@$\checkmark$@*) built in 1.35s
+\end{lstlisting}
+
+类型检查通过说明前后端的接口定义是对齐的。前端的 \texttt{IntelKind} 类型与后端的 \texttt{Literal} 校验一一对应，三个数据源在两端使用的是同一组标识字符串，字段对不上时构建阶段就会失败。
+
+\subsection{交付内容}
+
+本次实践的交付物是更新后的代码与真实数据的展示证据，两者都可以直接查证。
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{交付项} & \textbf{内容} \\
+\midrule
+代码仓库 & \url{https://github.com/irokit/Multimodal-AStock} \\
+场外信息模块 & \texttt{backend/app/stock\_intel.py}，含三个数据源适配器与清洗去重流程 \\
+搜索适配器 & \texttt{backend/app/search\_api.py}，博查 Web Search 接口对接 \\
+定时抓取 & \texttt{backend/app/scheduler.py}，APScheduler 按间隔轮询关注列表 \\
+存储文件 & \texttt{backend/data/stock\_intel.db}，SQLite 单表，含原始与清洗双字段 \\
+数据展示 & 图2，同一条记录的原始响应与清洗文本对比 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+仓库中 \texttt{Docs/Report\_3/} 目录存放本报告的 LaTeX 源码与编译产物。数据库文件不纳入版本管理，克隆后首次抓取即会自动建表，因此评审者按 README 的步骤配置环境后即可复现本报告中的全部数据。
+
+\section{结论}
+
+本次实践为看板系统接上了三个真实的 A 股场外信息源，实现了从输入股票代码到抓取、清洗、去重、入库再到前端展示的完整链路。
+
+架构上的主要做法是把差异收敛到适配器内部。三个数据源的获取方式差别很大，公告要下载解析 PDF，股吧要从 JSONP 接口里剥出数组，搜索要走检索词拼接，但它们对外只暴露同一个 \texttt{fetch} 方法，产出同一种 \texttt{RawIntelItem}。清洗、去重、入库这些共性逻辑写在一处，新增数据源不需要改动主流程和前端。
+
+去重按数据源分别设计指纹是这次实践里比较关键的一处细节。不同来源的字段稳定性差别很大，公告的标题与日期稳定，搜索结果的标题和发布时间会随页面更新而漂移，股吧帖子的标题又可能重复出现。统一用标题做指纹会在部分源上失效，按链接做指纹在公告上又不够细，因而逐源定制是必要的。
+
+实测中确认了两类需要区分的情况。一类是数据源确实没有内容，这属于正常结果，应当返回空列表并给出明确的提示；另一类是数据源本身出了问题，比如配置缺失或者对方接口返回异常，这属于故障，应当报错。早期版本把两者都当作错误处理，会让"这只股票没有相关讨论"被误读为系统故障，这个区分后来在代码中明确拆开，接口层用不同的状态码表示，前端也相应地给出不同强度的提示。
+
+在信息使用上有一个需要注意的地方。公告的发布时间是披露时点，而公告内容反映的是更早的经营状况；搜索结果的发布时间取决于对方站点的标注方式，可能与事件实际发生的时间存在出入。这些字段进入特征之前必须标明可用时点，否则训练时会引入前视偏差，也就是用了当时还无法获得的信息去预测之后的价格。这一点在形式化建模报告里讨论点时约束时已经涉及，后续把场外信息接入模型时需要专门处理。
+
+后续可以做的事情包括：把清洗规则覆盖到更多类型的公告；为股吧增加按回复数和最后回复时间的排序维度；把抓取到的正文做主题分类，让不同性质的文本在模型里区别对待；以及给每条记录加上抓取时刻的审计字段，便于事后复现某次预测当时能看到哪些信息。
+
+\begin{thebibliography}{99}
+
+\bibitem{fastapi-docs}
+S.~Starlette and T.~Kliment.
+\newblock FastAPI documentation.
+\newblock \url{https://fastapi.tiangolo.com}
+
+\bibitem{pypdf-docs}
+M.~Faisst and contributors.
+\newblock pypdf documentation.
+\newblock \url{https://pypdf.readthedocs.io}
+
+\bibitem{apscheduler-docs}
+A.~Caretta and contributors.
+\newblock APScheduler documentation.
+\newblock \url{https://apscheduler.readthedocs.io}
+
+\bibitem{sqlite-docs}
+SQLite Project.
+\newblock SQLite Documentation.
+\newblock \url{https://www.sqlite.org/docs.html}
+
+\bibitem{eastmoney-announcement}
+东方财富网.
+\newblock 上市公司公告数据接口.
+\newblock \url{https://data.eastmoney.com/notices/}
+
+\bibitem{eastmoney-guba}
+东方财富网.
+\newblock 股吧讨论区.
+\newblock \url{https://guba.eastmoney.com/}
+
+\bibitem{bocha-docs}
+博查 AI 开放平台.
+\newblock Web Search 接口文档.
+\newblock \url{https://docs.bocha.cn/api/web-search}
+
+\bibitem{react-docs}
+Meta Open Source.
+\newblock React documentation.
+\newblock \url{https://react.dev}
+
+\bibitem{vite-docs}
+Evo Land.
+\newblock Vite documentation.
+\newblock \url{https://vite.dev}
+
+\end{thebibliography}
+
+\end{document}

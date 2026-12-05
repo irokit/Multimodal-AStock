@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, type Period, type Point, type Quote, type Stock } from './api'
+import { api, type IntelKind, type Period, type Point, type Quote, type Stock } from './api'
 import { useTheme } from './context/ThemeContext'
 import { MainChart } from './components/MainChart'
 import { Sparkline } from './components/Sparkline'
@@ -28,7 +28,7 @@ export default function App() {
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [clock, setClock] = useState(new Date())
-  const [openIntel, setOpenIntel] = useState<'announcement' | 'hot_post' | null>(null)
+  const [openIntel, setOpenIntel] = useState<IntelKind | null>(null)
   const searchBox = useRef<HTMLDivElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
 
@@ -124,7 +124,7 @@ export default function App() {
       <section className="intel-major-section" aria-labelledby="intel-major-title">
         <header className="intel-major-heading">
           <div><h2 id="intel-major-title">场外信息</h2></div>
-          <p>上市公司公告与投资者讨论</p>
+          <p>上市公司公告、投资者讨论与全网资讯检索</p>
         </header>
         <div className="intel-entry-grid">
         <div className="intel-entry-card">
@@ -136,7 +136,7 @@ export default function App() {
             onClick={() => setOpenIntel(value => value === 'announcement' ? null : 'announcement')}
           >
             <span className="intel-entry-icon" aria-hidden="true">公</span>
-            <span className="intel-entry-copy"><strong>个股公告情报</strong><small>东方财富上市公司公告 · 原文与清洗文本</small></span>
+            <span className="intel-entry-copy"><strong>个股公告情报</strong><small>东方财富上市公司公告</small></span>
             <span className="intel-entry-action">{openIntel === 'announcement' ? '收起详情' : '查看详情'}<span aria-hidden="true">{openIntel === 'announcement' ? '−' : '＋'}</span></span>
           </button>
         </div>
@@ -149,8 +149,21 @@ export default function App() {
             onClick={() => setOpenIntel(value => value === 'hot_post' ? null : 'hot_post')}
           >
             <span className="intel-entry-icon hot-post-icon" aria-hidden="true">帖</span>
-            <span className="intel-entry-copy"><strong>股吧热帖</strong><small>东方财富股吧 · 按阅读与评论热度排序</small></span>
+            <span className="intel-entry-copy"><strong>股吧热帖</strong><small>东方财富股吧</small></span>
             <span className="intel-entry-action">{openIntel === 'hot_post' ? '收起详情' : '查看详情'}<span aria-hidden="true">{openIntel === 'hot_post' ? '−' : '＋'}</span></span>
+          </button>
+        </div>
+        <div className="intel-entry-card">
+          <button
+            className="intel-entry-button"
+            type="button"
+            aria-expanded={openIntel === 'search'}
+            aria-controls="stock-intel-details"
+            onClick={() => setOpenIntel(value => value === 'search' ? null : 'search')}
+          >
+            <span className="intel-entry-icon search-icon" aria-hidden="true">搜</span>
+            <span className="intel-entry-copy"><strong>全网搜索热点</strong><small>博查 Web Search · 研报与机构观点</small></span>
+            <span className="intel-entry-action">{openIntel === 'search' ? '收起详情' : '查看详情'}<span aria-hidden="true">{openIntel === 'search' ? '−' : '＋'}</span></span>
           </button>
         </div>
         </div>

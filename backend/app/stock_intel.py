@@ -8,16 +8,18 @@ import json
 import os
 import re
 import sqlite3
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
 from fastapi import HTTPException
-from bs4 import BeautifulSoup
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
+
+
+class NoIntelFoundError(RuntimeError):
+    """数据源正常响应但该股票没有对应记录，属于正常结果而非故障。"""
 
 
 @dataclass
@@ -39,6 +41,43 @@ def normalize_stock_code(value: str) -> str:
     if not re.fullmatch(r"\d{6}", code):
         raise HTTPException(status_code=422, detail="请输入 6 位 A 股股票代码")
     return code
+
+
+# 接口层的 source 取值与库中 source 字段的对应关系。
+_SOURCE_KEYS = {
+    "announcement": "eastmoney_announcement",
+    "hot_post": "eastmoney_guba",
+    "search": "bocha_search",
+}
+
+
+def _stock_name(stock_code: str) -> str:
+    """解析标的名称，用于构造更精确的检索词。
+
+    优先用内置标的表，其次从已入库的公告标题里取「名称:」前缀，
+    这样任意 6 位代码都能拿到中文简称。
+    """
+    from app.market_data import UNIVERSE
+
+    for stock in UNIVERSE:
+        if stock.symbol == stock_code:
+            return stock.name
+    try:
+        connection = _connect()
+        try:
+            row = connection.execute(
+                "SELECT title FROM stock_intel WHERE stock_code = ? AND source = 'eastmoney_announcement' "
+                "ORDER BY id DESC LIMIT 1",
+                (stock_code,),
+            ).fetchone()
+        finally:
+            connection.close()
+    except sqlite3.Error:
+        return ""
+    if not row:
+        return ""
+    match = re.match(r"([^:：]{2,12})[:：]", str(row["title"] or ""))
+    return match.group(1).strip() if match else ""
 
 
 def clean_text(value: str) -> str:
@@ -127,74 +166,72 @@ class EastmoneyAnnouncementAdapter:
 
 
 class EastmoneyGubaAdapter:
+    """东方财富股吧热帖。
+
+    列表页改成了前端渲染，帖子数据通过 JSONP 接口下发，
+    这里直接取该接口返回的 post_content，不再逐条访问帖子页。
+    """
+
     board_url = "https://guba.eastmoney.com/list,{stock_code}.html"
     post_url = "https://guba.eastmoney.com/news,{stock_code},{post_id}.html"
+    list_api = (
+        "https://gbcdn.dfcfw.com/gbapi/webarticlelist_api_HighQuality_Articlelist.js"
+        "?ps={ps}&p=1&code={stock_code}&callback=quality_content"
+    )
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
         "Referer": "https://guba.eastmoney.com/",
     }
 
-    @staticmethod
-    def _post_content(stock_code: str, post: dict) -> RawIntelItem | None:
-        post_id = str(post.get("post_id") or "")
-        url = EastmoneyGubaAdapter.post_url.format(stock_code=stock_code, post_id=post_id)
+    def _load_posts(self, stock_code: str, limit: int) -> list[dict]:
+        """调用 JSONP 列表接口并取出帖子数组。"""
         response = httpx.get(
-            url,
-            headers={**EastmoneyGubaAdapter.headers, "Referer": EastmoneyGubaAdapter.board_url.format(stock_code=stock_code)},
-            timeout=15,
+            self.list_api.format(ps=max(limit, 20), stock_code=stock_code),
+            headers={**self.headers, "Referer": self.board_url.format(stock_code=stock_code)},
+            timeout=20,
             follow_redirects=True,
         )
         response.raise_for_status()
-        soup = BeautifulSoup(response.text, "html.parser")
-        body = soup.select_one("#zw_body")
-        if body is None:
-            return None
-        footer = body.select_one("#zw_footer")
-        if footer:
-            footer.decompose()
-        raw_content = str(body).strip()
-        clean_content = clean_text(body.get_text("\n", strip=True))
+        text = response.text
+        start = text.find("(")
+        end = text.rfind(")")
+        if start < 0 or end <= start:
+            raise RuntimeError("东方财富股吧没有返回帖子列表")
+        payload = json.loads(text[start + 1:end])
+        return [post for post in (payload.get("re") or []) if isinstance(post, dict)]
+
+    @staticmethod
+    def _to_item(stock_code: str, post: dict) -> RawIntelItem | None:
         title = clean_text(str(post.get("post_title") or ""))
-        if not title or not clean_content:
+        content = str(post.get("post_content") or post.get("post_abstract") or "").strip()
+        if not title or not content:
             return None
+        clean_content = clean_text(content)
+        if not clean_content:
+            return None
+        post_id = str(post.get("post_id") or "")
+        user = post.get("post_user") or {}
+        nickname = user.get("user_nickname") if isinstance(user, dict) else ""
         return RawIntelItem(
             stock_code=stock_code,
             source="eastmoney_guba",
             title=title,
-            raw_content=raw_content,
+            raw_content=content,
             clean_content=clean_content,
-            url=url,
+            url=EastmoneyGubaAdapter.post_url.format(stock_code=stock_code, post_id=post_id),
             published_at=str(post.get("post_publish_time") or post.get("post_display_time") or "")[:16],
-            author=clean_text(str(post.get("user_nickname") or "")),
+            author=clean_text(str(nickname or "")),
             heat_score=int(post.get("post_click_count") or 0)
             + 20 * int(post.get("post_comment_count") or 0),
         )
 
     def fetch(self, stock_code: str, limit: int = 20) -> list[RawIntelItem]:
         code = normalize_stock_code(stock_code)
-        response = httpx.get(
-            self.board_url.format(stock_code=code),
-            headers=self.headers,
-            timeout=15,
-            follow_redirects=True,
-        )
-        response.raise_for_status()
-        match = re.search(r"var\s+article_list\s*=\s*", response.text)
-        if match is None:
-            raise RuntimeError("东方财富股吧没有返回帖子列表")
-        payload, _ = json.JSONDecoder().raw_decode(response.text[match.end():])
-        posts = [
-            post for post in payload.get("re", [])
-            if str(post.get("stockbar_code", "")) == code and post.get("post_id")
-        ]
-        posts.sort(
-            key=lambda post: int(post.get("post_click_count") or 0)
-            + 20 * int(post.get("post_comment_count") or 0),
-            reverse=True,
-        )
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            fetched = list(executor.map(lambda post: self._post_content(code, post), posts[:min(limit * 2, 40)]))
-        return [item for item in fetched if item is not None][:limit]
+        posts = self._load_posts(code, limit)
+        items = [self._to_item(code, post) for post in posts]
+        items = [item for item in items if item is not None]
+        items.sort(key=lambda item: item.heat_score, reverse=True)
+        return items[:limit]
 
 
 def _database_path() -> Path:
@@ -232,19 +269,37 @@ def _connect() -> sqlite3.Connection:
 
 def fetch_and_store(stock_code: str, limit: int = 20, source: str = "announcement") -> dict:
     code = normalize_stock_code(stock_code)
+    if source not in set(_SOURCE_KEYS):
+        raise HTTPException(status_code=422, detail=f"source 仅支持 {', '.join(_SOURCE_KEYS)}")
+    source_label = {
+        "announcement": "东方财富公告",
+        "hot_post": "东方财富股吧热帖",
+        "search": "博查全网搜索",
+    }[source]
     try:
         if source == "announcement":
             items = EastmoneyAnnouncementAdapter().fetch(code, limit)
-            source_label = "东方财富公告"
         elif source == "hot_post":
             items = EastmoneyGubaAdapter().fetch(code, limit)
-            source_label = "东方财富股吧热帖"
         else:
-            raise HTTPException(status_code=422, detail="source 仅支持 announcement 或 hot_post")
+            from app.search_api import BochaSearchAdapter
+
+            adapter = BochaSearchAdapter()
+            if not adapter.available():
+                raise HTTPException(
+                    status_code=503,
+                    detail="未配置 BOCHA_API_KEY，无法调用博查搜索接口，请在后端 .env 中填写密钥",
+                )
+            items = adapter.fetch(code, limit, name=_stock_name(code))
         if not items:
-            raise RuntimeError(f"{source_label}没有返回可保存的正文")
+            raise NoIntelFoundError(f"{source_label}没有返回可保存的正文")
+    except HTTPException:
+        raise
+    except NoIntelFoundError as error:
+        # 该股票在此数据源下没有记录，返回 404 与正常空列表，区别于抓取故障。
+        raise HTTPException(status_code=404, detail=str(error)) from error
     except httpx.HTTPStatusError as error:
-        raise HTTPException(status_code=502, detail=f"东方财富返回 HTTP {error.response.status_code}") from error
+        raise HTTPException(status_code=502, detail=f"数据源返回 HTTP {error.response.status_code}") from error
     except (httpx.HTTPError, ValueError, RuntimeError) as error:
         raise HTTPException(status_code=502, detail=f"抓取{source_label}失败：{error}") from error
 
@@ -255,6 +310,9 @@ def fetch_and_store(stock_code: str, limit: int = 20, source: str = "announcemen
         for item in items:
             if item.source == "eastmoney_announcement":
                 digest_key = f"{item.stock_code}|{item.title}|{item.published_at[:10]}"
+            elif item.source == "bocha_search":
+                # 搜索结果的标题与发布时间都可能变动，用链接作为稳定标识去重。
+                digest_key = f"{item.source}|{item.url}"
             else:
                 digest_key = f"{item.source}|{item.url}|{item.title}"
             content_hash = hashlib.sha256(digest_key.encode("utf-8")).hexdigest()
@@ -294,8 +352,8 @@ def fetch_and_store(stock_code: str, limit: int = 20, source: str = "announcemen
 
 def list_stock_intel(stock_code: str, limit: int = 50, source: str = "all", sort: str = "time") -> dict:
     code = normalize_stock_code(stock_code)
-    if source not in {"all", "announcement", "hot_post"}:
-        raise HTTPException(status_code=422, detail="source 仅支持 all、announcement 或 hot_post")
+    if source != "all" and source not in _SOURCE_KEYS:
+        raise HTTPException(status_code=422, detail=f"source 仅支持 all 或 {', '.join(_SOURCE_KEYS)}")
     if sort not in {"time", "hot"}:
         raise HTTPException(status_code=422, detail="sort 仅支持 time 或 hot")
     connection = _connect()
@@ -303,7 +361,7 @@ def list_stock_intel(stock_code: str, limit: int = 50, source: str = "all", sort
         source_clause = "" if source == "all" else " AND source = ?"
         params = (code,) if source == "all" else (
             code,
-            "eastmoney_announcement" if source == "announcement" else "eastmoney_guba",
+            _SOURCE_KEYS[source],
         )
         rows = connection.execute(
             "SELECT id, stock_code, source, title, raw_content, clean_content, url, published_at, fetched_at, author, heat_score "

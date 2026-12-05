@@ -54,7 +54,7 @@ class History(BaseModel):
 class StockIntelFetchRequest(BaseModel):
     query: str
     limit: int = 20
-    source: str = "announcement"
+    source: Literal["announcement", "hot_post", "search"] = "announcement"
 
 
 class StockIntelItem(BaseModel):

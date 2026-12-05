@@ -3,6 +3,7 @@ export type Quote = Stock & { price: number; change: number; change_pct: number;
 export type Point = { time: number | string; open: number; high: number; low: number; close: number; volume: number }
 export type Period = '1M' | '3M' | '1Y'
 export type StockIntelItem = { id: number; stock_code: string; source: string; title: string; raw_content: string; clean_content: string; url: string; published_at: string; fetched_at: string; author: string; heat_score: number }
+export type IntelKind = 'announcement' | 'hot_post' | 'search'
 export type IntelSort = 'time' | 'hot'
 const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 
@@ -16,12 +17,15 @@ export const api = {
   search: (q: string) => get<{ items: Stock[] }>(`/api/v1/stocks/search?q=${encodeURIComponent(q)}`),
   quote: (symbol: string) => get<Quote>(`/api/v1/stocks/${encodeURIComponent(symbol)}/quote`),
   history: (symbol: string, period: Period) => get<{ points: Point[]; is_mock: boolean }>(`/api/v1/stocks/${encodeURIComponent(symbol)}/history?range=${period}`),
-  intel: (query: string, source: 'announcement' | 'hot_post', sort: IntelSort = 'time') => get<{ total: number; items: StockIntelItem[] }>(`/api/v1/intel?query=${encodeURIComponent(query)}&source=${source}&sort=${sort}`),
-  async fetchIntel(query: string, source: 'announcement' | 'hot_post') {
+  intel: (query: string, source: IntelKind, sort: IntelSort = 'time') => get<{ total: number; items: StockIntelItem[] }>(`/api/v1/intel?query=${encodeURIComponent(query)}&source=${source}&sort=${sort}`),
+  async fetchIntel(query: string, source: IntelKind) {
     const response = await fetch(`${base}/api/v1/intel/fetch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, source, limit: 20 }) })
     if (!response.ok) {
       const detail = await response.json().catch(() => null) as { detail?: string } | null
-      throw new Error(detail?.detail ?? `资讯接口返回 ${response.status}`)
+      const error = new Error(detail?.detail ?? `资讯接口返回 ${response.status}`) as Error & { status?: number }
+      // 404 表示该股票在此数据源下没有记录，属于正常结果。
+      error.status = response.status
+      throw error
     }
     return await response.json() as { query: string; fetched: number; inserted: number; skipped: number }
   },
