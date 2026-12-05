@@ -60,5 +60,17 @@
     // 不要再用 "last"（会选中内置的 pdflatex 版 latexmk 配方）
     "latex-workshop.latex.recipe.default": "latexmk-xelatex",
     "latex-workshop.latex.autoBuild.run": "onSave",
-    "latex-workshop.view.pdf.viewer": "tab"
+    "latex-workshop.view.pdf.viewer": "tab",
+
+    // ---- SyncTeX 相关 ----
+    // 编译结束后自动执行一次正向 SyncTeX，把 PDF 滚到光标所在位置
+    "latex-workshop.synctex.afterBuild.enabled": true,
+    // 正向同步时在 PDF 上高亮对应的矩形区域（比圆点更容易看清是否跳对了）
+    "latex-workshop.synctex.indicator": "rectangle",
+    // 反向同步（PDF -> TeX）的触发方式：Ctrl + 单击 PDF 中的文字
+    "latex-workshop.view.pdf.internal.synctex.keybinding": "ctrl-click",
+    // 点击大纲条目时，同时让 PDF 滚动到对应位置
+    "latex-workshop.view.outline.sync.viewer": true,
+    // PDF 预览器固定放在右侧，便于与左侧源码并排对照
+    "latex-workshop.view.pdf.tab.editorGroup": "right"
 }

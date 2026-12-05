@@ -922,7 +922,7 @@ $\Phi_{\text{A-share}}$ 就是"把上面那些 A 股特有的修正规则套上�
 **特别推荐第一、二组的前三篇**。它们分别从**多源上下文融合、股票关系建模、动态关系学习**三个角度，为系统提供技术参考。
 
 另外，2026 年发表的一篇综述也值得关注：*A survey of fundamental indicators, machine learning techniques and feature extraction techniques for stock price prediction*，系统梳理了 2014–2025 年的 54 项实证研究，涵盖 544 种基本面指标，并讨论了指标与模型的适配关系（Springer，DOI 10.1007/s44163-026-01635-z）。
-
 ---
 
 ### 附：全部参考文献（按 arXiv / DOI 索引）
+

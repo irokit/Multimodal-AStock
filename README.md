@@ -1,6 +1,6 @@
 # StockPulse
 
-StockPulse 是一个前后端分离的股票与全球市场看板。前端使用 React、TypeScript、Vite 和 TradingView Lightweight Charts，采用主图与右侧自选栏布局，并提供浅色、暗色主题切换。FastAPI 后端提供股票搜索、报价和历史 K 线接口，默认使用确定性 Mock 数据，配置 AKShare 后可读取 A 股行情，外部数据请求失败会回退至 Mock。
+StockPulse 是一个前后端分离的股票与全球市场看板。前端使用 React、TypeScript、Vite 和 TradingView Lightweight Charts，采用主图与右侧自选栏布局，并提供浅色、暗色主题切换。FastAPI 后端提供股票搜索、报价和历史 K 线接口，全部行情由本地确定性 Mock 数据生成，不依赖任何外部行情服务。
 
 ## 功能
 
@@ -18,7 +18,7 @@ StockPulse 是一个前后端分离的股票与全球市场看板。前端使用
 |---|---|
 | 前端 | React 19、TypeScript、Vite、Lightweight Charts 5 |
 | 后端 | Python 3.10+、FastAPI、Pydantic 2、Uvicorn |
-| 可选行情源 | AKShare，外部请求结果缓存 60 秒，失败时退回 Mock |
+| 行情数据 | 确定性 Mock 适配器，本地生成，无需外部依赖 |
 | 部署 | 可部署至自有服务器 |
 
 ## 目录结构
@@ -34,7 +34,7 @@ StockPulse 是一个前后端分离的股票与全球市场看板。前端使用
 ├── backend/
 │   ├── app/main.py                      # FastAPI、CORS 与路由
 │   ├── app/models.py                    # Pydantic 响应模型
-│   ├── app/market_data.py               # Mock 与 AKShare 适配器
+│   ├── app/market_data.py               # 确定性 Mock 行情适配器
 ├── Docs/api-contract.md                 # API 契约
 └── README.md
 ```
@@ -80,7 +80,6 @@ npm run dev
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `DATA_SOURCE` | `mock` | `mock` 或 `akshare` |
 | `CORS_ORIGINS` | 本地 Vite 来源 | 逗号分隔的前端允许来源 |
 | `PORT` | `8000` | 服务监听端口 |
 
@@ -88,9 +87,9 @@ npm run dev
 
 ## 行情与模拟数据
 
-默认 `DATA_SOURCE=mock`，内置 `000001` 上证指数、`399001` 深证成指、`000300` 沪深 300、`N225` 日经 225、`002910`、`AAPL`、`NVDA` 和 `TSLA`。Mock 报价和历史数据由标的代码稳定生成，便于重复调试。未内置代码也可在搜索框提交，后端会为其生成演示行情。
+内置 `000001` 上证指数、`399001` 深证成指、`000300` 沪深 300、`N225` 日经 225、`002910`、`AAPL`、`NVDA` 和 `TSLA`。Mock 报价和历史数据由标的代码稳定生成，同一代码每次得到完全相同的走势，便于重复调试。未内置代码也可在搜索框提交，后端会为其生成演示行情。所有数据在本地生成，服务不访问任何外部行情服务，因此在无外网的环境下也能正常运行。
 
-启用 AKShare 时，在后端环境中执行 `pip install akshare`，将 `DATA_SOURCE` 改为 `akshare` 并重启服务。AKShare 适配器当前为 A 股股票及上证、深证、沪深 300 指数读取实时快照和日线历史。其他指数、美股、网络异常或上游不可用时，接口回退到 Mock。外部请求超过 12 秒会超时回退，成功结果缓存 60 秒，响应中的 `is_mock` 会标记当前是否为模拟数据。搜索列表为内置标的目录。
+响应中的 `is_mock` 字段用于标记当前是否为模拟数据，当前实现恒为 `true`。搜索列表为内置标的目录。
 
 资金流、国际指数微图、商品和债券栏目前使用前端演示数据。当前 API 契约覆盖健康检查、股票搜索、报价和历史数据。
 

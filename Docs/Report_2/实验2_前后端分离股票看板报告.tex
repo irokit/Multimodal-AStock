@@ -1,0 +1,336 @@
+% !TeX program = xelatex
+\documentclass[11pt]{article}
+
+\usepackage[a4paper, left=1.9cm, right=1.9cm, top=2.0cm, bottom=2.0cm]{geometry}
+
+\usepackage{ctex}
+\usepackage{amsmath,amsfonts,graphicx,amssymb,bm,amsthm,mathrsfs,mathtools}
+\usepackage{subcaption}
+\usepackage{algorithm,algorithmicx}
+\usepackage[noend]{algpseudocode}
+\usepackage{fancyhdr}
+\usepackage[framemethod=TikZ]{mdframed}
+\usepackage{fontspec}
+\usepackage{adjustbox}
+\usepackage{fontsize}
+\usepackage{tikz,xcolor}
+\usepackage{multicol}
+\usepackage{multirow,bigstrut,rotating}
+\usepackage{pdfpages}
+\usepackage{listings}
+\usepackage{wrapfig}
+\usepackage{booktabs}
+\usepackage{circuitikz}
+\usepackage{hyperref}
+\usepackage{seqsplit}
+\definecolor{dkgreen}{rgb}{0,0.6,0}
+\definecolor{gray}{rgb}{0.5,0.5,0.5}
+\definecolor{mauve}{rgb}{0.58,0,0.82}
+\lstset{
+  frame=tb,
+  aboveskip=2mm,
+  belowskip=2mm,
+  showstringspaces=false,
+  columns=flexible,
+  framerule=1pt,
+  rulecolor=\color{gray!35},
+  backgroundcolor=\color{gray!5},
+  basicstyle={\footnotesize\ttfamily},
+  numbers=none,
+  numberstyle=\tiny\color{gray},
+  keywordstyle=\color{blue},
+  commentstyle=\color{dkgreen},
+  stringstyle=\color{mauve},
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=3,
+}
+
+\lstdefinelanguage{TypeScript}{
+  keywords={const,let,var,function,return,import,export,from,async,await,if,else,new,type,interface,default,true,false,null,undefined},
+  sensitive=true,
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+\lstdefinelanguage{JSON}{
+  keywords={true,false,null},
+  sensitive=true,
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+
+\usepackage[capitalize]{cleveref}
+\Crefname{section}{Section}{Sections}
+\Crefname{table}{Table}{Tables}
+\crefname{table}{Table.}{Tabs.}
+
+\punctstyle{kaiming}
+\renewcommand{\emph}[1]{{\kaishu #1}}
+
+\newcommand{\experiName}{前后端分离股票看板}
+\newcommand{\supervisor}{李润楠}
+\newcommand{\name}{贾曲歌}
+\newcommand{\studentNum}{2026111793}
+\newcommand{\class}{111601}
+\newcommand{\dateYear}{2026}
+\newcommand{\dateMonth}{12}
+\newcommand{\dateDay}{01}
+\newcommand{\others}{$\square$}
+
+\title{}
+\author{}
+\date{}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE \bfseries 《\,多\,模\,态\,机\,器\,学\,习\,》\,实\,践\,报\,告}
+\end{center}
+
+\begin{center}
+    \emph{实践名称}\underline{\makebox[24em][c]{\experiName}}
+    \emph{指导教师}\underline{\makebox[7em][c]{\supervisor}}\\[6pt]
+    \emph{姓名}\underline{\makebox[5em][c]{\name}}
+    \emph{学号}\underline{\makebox[9em][c]{\studentNum}}
+    \emph{实践日期}\underline{\makebox[3em][c]{\dateYear}}\emph{年}%
+    \underline{\makebox[2em][c]{\dateMonth}}\emph{月}%
+    \underline{\makebox[2em][c]{\dateDay}}\emph{日}
+    \emph{成绩评定}\underline{\hspace{4em}}\\[4pt]
+    \rule{\textwidth}{0.2em}
+\end{center}
+
+\begin{center}
+    {\Large \bfseries 第二部分\qquad 前后端分离股票看板}
+\end{center}
+
+\section{引言}
+
+本次实践的任务是搭建一套可运行的前后端分离 Web 项目，要求把"前端输入股票代码、后端接收并返回数据、前端展示"完整跑通，项目能正常启动访问，前后端通信不报错，初期允许用模拟数据占位。界面风格和部署方式没有硬性限制，最终以代码仓库链接和在线访问链接两项交付，本项目的两项交付均已完成。
+
+为保证链路能跑通，后端全部使用本地生成的模拟数据，不访问任何外部行情服务，因此演示环境即使没有外网也不受影响。前端用 TypeScript 统一定义接口返回的结构，把字段名和类型固定在编译期，字段对不上时构建阶段就会失败。跨域由后端的 CORS 中间件显式放行前端来源地址。
+
+界面方面参照了 TradingView 首页的排版\cite{tradingview-lwc}，取用它的顶部搜索、上方主图加右侧列表、底部三栏微图这一骨架，并按苹果设计规范的扁平化要求做了处理\cite{apple-hig}，去掉多层阴影，改用 1 像素细线和留白来划分区块。配色提供浅色和暗色两套主题色，可以一键切换。
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+    box/.style={draw, rounded corners, minimum height=0.8cm, align=center, font=\scriptsize, fill=gray!8, inner sep=3pt},
+    accent/.style={box, fill=blue!8},
+    accent2/.style={box, fill=green!10},
+    arrow/.style={-{Stealth[length=2mm]}, thick}
+]
+\node[accent] (fe) at (0,0) {\textbf{前端展示层}\\React 19 + TypeScript + Vite\\Lightweight Charts 5};
+\node[accent2] (api) at (5.4,0) {\textbf{后端服务层}\\FastAPI + Uvicorn + Pydantic\\CORS 白名单};
+\node[box] (mk) at (10.8,0) {\textbf{模拟数据引擎}\\按代码哈希确定性生成\\零外部依赖};
+\draw[arrow] (fe) -- node[above,font=\tiny]{HTTPS} (api);
+\draw[arrow] (api) -- (mk);
+\node[font=\tiny, align=center] at (8.1,-1.0) {响应中 \texttt{is\_mock} 标记数据来源};
+\node[font=\tiny, align=center] at (2.7,-1.0) {Nginx 同源托管\\静态资源与 API};
+\end{tikzpicture}
+\caption{系统结构。前端由 Nginx 托管并反向代理后端接口，两者同源对外；后端的行情数据全部在本地生成，不依赖任何外部行情服务。}
+\label{fig:arch}
+\end{figure}
+
+\section{方法}
+
+\subsection{后端实现}
+
+后端使用 FastAPI\cite{fastapi-docs}，入口文件 \texttt{backend/app/main.py} 负责创建应用、配置跨域和注册路由，响应结构用 Pydantic 定义在 \texttt{backend/app/models.py} 中，共五个模型。四个接口的约定如下：
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{方法} & \textbf{路径} & \textbf{参数} & \textbf{返回} \\
+\midrule
+GET & \texttt{/api/v1/health} & 无 & \texttt{status}、\texttt{data\_mode}、时间戳 \\
+GET & \texttt{/api/v1/stocks/search} & \texttt{q} & 代码与名称的匹配列表 \\
+GET & \texttt{/api/v1/stocks/\{symbol\}/quote} & 路径参数 & 最新价、涨跌、开高低收、\texttt{is\_mock} \\
+GET & \texttt{/api/v1/stocks/\{symbol\}/history} & \texttt{range} & 按时间升序的 OHLCV 数组 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+跨域配置把允许来源做成环境变量而不是写死在代码里，本地开发时前后端跑在不同端口，需要放行开发服务器的地址。
+
+\subsection{模拟数据的生成方式}
+
+行情获取的逻辑集中在 \texttt{backend/app/market\_data.py} 里，核心类 \texttt{MarketData} 负责标的查询与数据生成。服务启动后便不再访问任何外部行情接口，报价和历史 K 线都由本地代码生成：
+
+\begin{lstlisting}[language=Python,caption={报价与历史数据的生成入口}]
+def history(self, symbol: str, period: str) -> tuple[list[Candle], bool]:
+    return self._history(symbol, period), True
+
+def quote(self, symbol: str) -> Quote:
+    stock = self._stock(symbol)
+    points = self._history(stock.symbol, "1M")
+    previous = points[-2].close      # 昨收取倒数第二根 K 线收盘价
+    latest = points[-1]
+    change = latest.close - previous
+    return Quote(symbol=stock.symbol, name=stock.name,
+                 price=latest.close, change=round(change, 2),
+                 change_pct=round(change / previous * 100, 2),
+                 prev_close=previous, is_mock=True, ...)
+\end{lstlisting}
+
+随机数种子取自股票代码的 SHA-256 摘要，因此同一个代码每次生成的走势完全一致，不同代码之间的走势则各不相同。这样调试时可以反复复现同一个问题，不会因为数据本身在变化而误判问题所在；在演示时输入任意代码都能得到一条完整的曲线，也不会出现页面空白。生成的 K 线在时间上是连续的，报价接口返回的昨收价直接取自倒数第二根 K 线的收盘价，因此这两个接口返回的数据是自洽的。响应中的 \texttt{is\_mock} 字段用于标明数据为本地生成的演示行情，当前实现中恒为 \texttt{true}。
+
+\subsection{前端实现}
+
+前端使用 React 19\cite{react-docs}、TypeScript 和 Vite\cite{vite-docs}，图表选用 TradingView 官方的 Lightweight Charts 5 库\cite{tradingview-lwc}。\texttt{api.ts} 封装了全部的网络请求，\texttt{App.tsx} 负责看板的布局与交互，\texttt{components/\seqsplit{MainChart.tsx}} 负责主图，\texttt{context/\seqsplit{ThemeContext.tsx}} 负责主题状态。
+
+所有接口调用都收敛在一个函数里，遇到非 2xx 响应就转成异常抛给调用方：
+
+\begin{lstlisting}[language=TypeScript,caption={统一的网络请求封装}]
+async function get<T>(path: string): Promise<T> {
+  const response = await fetch(`${base}${path}`)
+  if (!response.ok)
+    throw new Error(`行情接口返回 ${response.status}`)
+  return await response.json() as T
+}
+\end{lstlisting}
+
+后端地址取自环境变量 \texttt{VITE\_API\_BASE\_URL}。本地开发时这个变量留空，请求由 Vite 代理转发到本机的 8000 端口；前后端分开部署到不同域名时填入后端的公网地址即可。最终部署采用同源方案，前后端由 Nginx 在同一端口对外提供，这个变量保持为空，页面里的接口路径全部是相对路径。同一份代码不需要做任何修改就能覆盖这几种场景。
+
+界面布局参照 TradingView 首页分成三段：最上方是 56 像素高的导航栏，中间放置胶囊形的搜索框，右侧是主题切换按钮；中间区域按 65 比 35 分为主图和自选列表两栏，主图下方是 OHLC 读数与成交量柱；底部三栏依次是资金流微图、全球指数微图和债券收益率曲线。
+
+
+\section{实验}
+
+\subsection{接口实测结果}
+
+后端以 \texttt{uvicorn app.main:app --host 127.0.0.1 --port 8010} 启动后，逐一发送请求，结果如下。
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{请求} & \textbf{状态码} & \textbf{耗时} & \textbf{结论} \\
+\midrule
+\texttt{GET /api/v1/health} & 200 & 560 ms & 正常 \\
+\texttt{GET /api/v1/stocks/search?q=002910} & 200 & 43 ms & 正常 \\
+\texttt{GET /api/v1/stocks/000001/quote} & 200 & 15 ms & 正常 \\
+\texttt{GET /api/v1/stocks/000001/history?range=3M} & 200 & 15 ms & 正常 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+首个请求耗时较长是服务启动与模块加载带来的一次性开销，后续请求都在 50 毫秒以内。\texttt{history} 接口返回 65 个数据点，与代码中 3 个月对应 65 个交易日的设定一致。报价接口实际返回的内容如下：
+
+\begin{lstlisting}[language=JSON,caption={报价接口返回}]
+{"symbol":"000001","name":"上证指数","market":"指数","exchange":"上交所",
+ "price":3452.89,"change":-17.51,"change_pct":-0.5,"open":3470.4,
+ "high":3480.32,"low":3445.4,"prev_close":3470.4,"volume":8915010,
+ "turnover":30782548878.9,"is_mock":true,
+ "timestamp":"2026-12-01T13:11:42.636628Z"}
+\end{lstlisting}
+
+返回数据的一致性可以直接核对，\texttt{prev\_close} 等于 \texttt{open}，\texttt{change} 等于 \texttt{price} 减 \texttt{prev\_close}，\texttt{change\_pct} 等于 \texttt{change} 除以 \texttt{prev\_close} 乘 100 后取两位小数。由于报价和历史两个接口共用同一套生成逻辑，不会出现两边数据对不上的情况。
+
+\subsection{异常处理验证}
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{测试输入} & \textbf{返回} & \textbf{说明} \\
+\midrule
+路径不存在 & HTTP 404 & 路由未匹配 \\
+\texttt{range=5X} & HTTP 422 & 参数校验失败，周期只允许 1M、3M、1Y \\
+未内置的代码 & HTTP 200 & 自动生成演示行情，不报错 \\
+空搜索词 & HTTP 200 & 返回内置标的目录 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+后两行说明接口对输入的容错边界。无论是内置还是未内置的代码，接口都会返回结构完整的 JSON，前端不会因为字段缺失而崩溃；在演示和交付的场景下，这一点比数据是否完全准确更为重要。
+
+\subsection{前端构建验证}
+
+前端执行 \texttt{npm run build}，先运行 \texttt{tsc -b} 做类型检查，再由 Vite 打包，两步均通过：
+
+\begin{lstlisting}
+> stockpulse-dashboard@1.0.0 build
+> tsc -b && vite build
+
+vite v6.4.6 building for production...
+✓ 40 modules transformed.
+dist/index.html                   0.84 kB │ gzip:  0.48 kB
+dist/assets/index-DW3TZ3wx.css   17.78 kB │ gzip:  3.97 kB
+dist/assets/index-D-_EVtKm.js   417.82 kB │ gzip:132.39 kB
+✓ built in 1.34s
+\end{lstlisting}
+
+类型检查通过说明前后端的接口定义是对齐的。前端的 TypeScript 类型直接来自后端的 Pydantic 模型，字段名或类型如果对不上，构建阶段就会报错，而不必等到浏览器里运行时才暴露出来。打包产物中 JavaScript 压缩后为 132 KB，对于一个包含完整图表库的单页应用来说是合理的体积，暂时不需要再做代码分割之类的优化。
+
+构建完成后将前端产物部署到服务器，实际访问的效果如图2所示。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1.0\textwidth]{fig1.png}
+    \caption{前端看板界面。上方为导航栏与股票搜索框，中部为主图与自选列表，主图下方是 OHLC 读数与成交量柱，底部三栏依次为资金流、全球指数与债券收益率微图。整体配色提供浅色与暗色两套，由右上角按钮切换。}
+    \label{fig:ui}
+\end{figure}
+
+界面各区域与后端接口的对应关系明确。搜索框调用 \texttt{/api/v1/stocks/search} 返回匹配的代码与名称，选择某只股票后，主图与底部的三张微图分别调用 \texttt{/api/v1/stocks/\{symbol\}/history} 获取不同周期的 K 线数据，主图上方的现价、涨跌幅与成交量则来自 \texttt{/api/v1/stocks/\{symbol\}/quote}。所有请求都走相对路径，由 Nginx 转发到后端容器，因此浏览器不会触发跨域检查。
+
+\subsection{交付状态}
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{交付项} & \textbf{状态} \\
+\midrule
+代码仓库 & 已推送至 \url{https://github.com/irokit/Multimodal-AStock} \\
+前后端本地联调 & 通过，四个接口均返回 200 \\
+前端生产构建 & 通过，类型检查与打包均无错误 \\
+服务器部署 & 通过，\url{http://bupt.ibyteai.com:21793/} 可正常访问 \\
+线上接口验证 & 四个接口均返回 200，与本地结果一致 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+部署完成后对线上环境做了一轮完整验证，访问根路径返回前端页面，标题为 StockPulse，静态资源加载正常；后端的 \texttt{/api/v1/health} 返回 \texttt{status} 为 \texttt{ok}、\texttt{data\_mode} 为 \texttt{mock}，说明当前走的是模拟数据通道；搜索、报价和历史三个接口的返回内容与本地实测完全相同，行情数值、时间戳格式和字段结构都没有因为部署环节发生改变。
+
+\section{结论}
+
+本次实践完成了一套前后端分离的股票行情看板，实现了从输入股票代码到图表展示的完整链路。后端用 FastAPI 实现了四个 REST 接口，响应结构由 Pydantic 模型定义，字段名和类型因此是固定的。行情数据全部由本地代码确定性生成，不依赖任何外部行情服务，响应中的 \texttt{is\_mock} 字段标明数据为演示行情。前端用 React 和 TypeScript 实现，接口类型与后端模型保持对齐，字段不匹配的情况在编译阶段就能发现。界面参照 TradingView 的排版骨架搭建，提供浅色和暗色两套主题，图表画布通过 \texttt{applyOptions} 跟着页面主题一起重绘。
+
+部署方面，最终把整套系统以 Docker Compose 的形式\cite{docker-compose-docs}部署到了老师所提供的服务器上，前端静态文件与后端接口由 Nginx\cite{nginx-docs}在同一端口对外提供，访问地址为 \url{http://bupt.ibyteai.com:21793/}。容器编排带来的好处是各服务的依赖关系被显式声明出来，数据库未就绪时后端不会启动，前端也不会在接口不可用时对外提供服务。后续还可以做的事情包括把模拟行情替换为真实数据源并比对两者的差异、为前端补充单元测试与端到端测试，以及把部署流程纳入持续集成，让每次推送都能自动完成构建与部署。
+
+\begin{thebibliography}{99}
+\bibitem{tradingview-lwc}
+TradingView.
+\newblock Lightweight Charts.
+\newblock \url{https://github.com/tradingview/lightweight-charts}
+
+\bibitem{fastapi-docs}
+S.~Starlette and T.~Kliment.
+\newblock FastAPI documentation.
+\newblock \url{https://fastapi.tiangolo.com}
+
+\bibitem{react-docs}
+Meta Open Source.
+\newblock React documentation.
+\newblock \url{https://react.dev}
+
+\bibitem{vite-docs}
+Evo Land.
+\newblock Vite documentation.
+\newblock \url{https://vite.dev}
+
+\bibitem{docker-compose-docs}
+Docker Inc.
+\newblock Docker Compose 文档.
+\newblock \url{https://docs.docker.com/compose/}
+
+\bibitem{nginx-docs}
+F5 Inc.
+\newblock NGINX 文档.
+\newblock \url{https://nginx.org/en/docs/}
+
+\bibitem{apple-hig}
+Apple Inc.
+\newblock Human Interface Guidelines.
+\newblock \url{https://developer.apple.com/design/human-interface-guidelines}
+
+\end{thebibliography}
+
+\end{document}

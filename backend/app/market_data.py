@@ -1,10 +1,12 @@
-"""Mock-first market adapter with optional AKShare integration."""
+"""Deterministic mock market data adapter.
+
+All quotes and K-line series are generated locally from the symbol code, so
+the service stays available without any outbound network access. The same
+symbol always yields the same series, which keeps debugging reproducible.
+"""
 from datetime import date, datetime, timedelta, timezone
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 import hashlib
 import random
-import threading
-import time
 
 from app.models import Candle, Quote, Stock
 
@@ -25,30 +27,10 @@ def seed_for(symbol: str) -> int:
 
 
 class MarketData:
-    def __init__(self, mode: str = "mock"):
-        self.mode = mode if mode in {"mock", "akshare"} else "mock"
-        self._cache: dict[tuple[str, ...], tuple[float, object]] = {}
-        self._lock = threading.RLock()
-        self._provider_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="market-provider")
+    """Serves generated quotes and candles for every supported symbol."""
 
-    def _with_timeout(self, fetch):
-        future = self._provider_pool.submit(fetch)
-        try:
-            return future.result(timeout=12)
-        except FutureTimeout as error:
-            future.cancel()
-            raise TimeoutError("market provider request exceeded 12 seconds") from error
-
-    def _cache_result(self, key: tuple[str, ...], fetch):
-        now = time.monotonic()
-        with self._lock:
-            cached = self._cache.get(key)
-            if cached and now - cached[0] < 60:
-                return cached[1]
-        result = fetch()
-        with self._lock:
-            self._cache[key] = (time.monotonic(), result)
-        return result
+    def __init__(self) -> None:
+        self.mode = "mock"
 
     def _stock(self, symbol: str) -> Stock:
         code = symbol.strip().upper()
@@ -68,7 +50,7 @@ class MarketData:
             return UNIVERSE[:]
         return [stock for stock in UNIVERSE if q in stock.symbol.lower() or q in stock.name.lower()][:12]
 
-    def _mock_history(self, symbol: str, period: str) -> list[Candle]:
+    def _history(self, symbol: str, period: str) -> list[Candle]:
         seed = seed_for(symbol)
         rng = random.Random(seed + {"1M": 10, "3M": 20, "1Y": 30}[period])
         count = {"1M": 30, "3M": 65, "1Y": 90}[period]
@@ -85,54 +67,12 @@ class MarketData:
             previous = close
         return points
 
-    def _akshare_history(self, symbol: str, period: str) -> list[Candle]:
-        import akshare as ak
-        indexes = {"000001", "399001", "000300"}
-        if symbol.upper().isalpha():
-            raise RuntimeError("AKShare history is unavailable for this symbol")
-        code = symbol.upper().removeprefix("SH").removeprefix("SZ")
-        if code in indexes:
-            prefix = "sh" if code in {"000001", "000300"} else "sz"
-            frame = ak.stock_zh_index_daily_em(symbol=f"{prefix}{code}")
-        else:
-            frame = ak.stock_zh_a_hist(symbol=code, period="daily", adjust="qfq")
-        count = {"1M": 30, "3M": 90, "1Y": 365}[period]
-        frame = frame.tail(count)
-        date_col, open_col, high_col, low_col, close_col, volume_col = ("date", "open", "high", "low", "close", "volume") if code in indexes else ("日期", "开盘", "最高", "最低", "收盘", "成交量")
-        return [Candle(time=str(row[date_col]).replace("/", "-")[:10], open=float(row[open_col]), high=float(row[high_col]), low=float(row[low_col]), close=float(row[close_col]), volume=int(float(row[volume_col]))) for _, row in frame.iterrows()]
-
     def history(self, symbol: str, period: str) -> tuple[list[Candle], bool]:
-        if self.mode == "akshare":
-            try:
-                result = self._cache_result(("history", symbol.upper(), period), lambda: self._with_timeout(lambda: self._akshare_history(symbol, period)))
-                return list(result), False
-            except Exception:
-                pass
-        return self._mock_history(symbol, period), True
+        return self._history(symbol, period), True
 
     def quote(self, symbol: str) -> Quote:
-        if self.mode == "akshare":
-            try:
-                return self._cache_result(("quote", symbol.upper()), lambda: self._with_timeout(lambda: self._akshare_quote(symbol.upper())))
-            except Exception:
-                pass
-        return self._mock_quote(symbol)
-
-    def _akshare_quote(self, symbol: str) -> Quote:
-        import akshare as ak
-        code = symbol.removeprefix("SH").removeprefix("SZ")
-        indexes = {"000001", "399001", "000300"}
-        if code in indexes:
-            frame = ak.stock_zh_index_spot_em()
-        else:
-            frame = ak.stock_zh_a_spot_em()
-        row = frame.loc[frame["代码"].astype(str) == code].iloc[0]
         stock = self._stock(symbol)
-        return Quote(symbol=stock.symbol, name=str(row["名称"]), market=stock.market, exchange=stock.exchange, price=float(row["最新价"]), change=float(row["涨跌额"]), change_pct=float(row["涨跌幅"]), open=float(row["今开"]), high=float(row["最高"]), low=float(row["最低"]), prev_close=float(row["昨收"]), volume=int(float(row["成交量"])), turnover=float(row["成交额"]), is_mock=False, timestamp=datetime.now(timezone.utc))
-
-    def _mock_quote(self, symbol: str) -> Quote:
-        stock = self._stock(symbol)
-        points = self._mock_history(stock.symbol, "1M")
+        points = self._history(stock.symbol, "1M")
         previous = points[-2].close
         latest = points[-1]
         change = latest.close - previous

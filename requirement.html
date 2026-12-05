@@ -515,7 +515,7 @@
   <div class="full-bleed-band">
     <section class="container">
       <h2 class="no-top-rule">前后端分离架构与最小 REST API 契约</h2>
-      <p>为保障 3.5 小时内跑通全链路并实现免费云端托管，前端基于 React + Vite + TypeScript 构建，通过 <code>ThemeContext</code> 同步控制 HTML 根节点的 <code>data-theme="light | dark"</code> 属性与 <code>lightweight-charts</code> 实例的 <code>chart.applyOptions()</code>；后端基于 FastAPI + Pydantic 提供标准化 JSON 接口，优先接入 <a href="https://akshare.akfamily.xyz/introduction.html" target="_blank" rel="noopener">AKShare</a> 实时行情与<a href="https://akshare.akfamily.xyz/data/index/index.html" target="_blank" rel="noopener">指数历史数据</a>，并在外部网络受限或超时时自动降级至确定性 Mock 数据，保证前端永不报错。</p>
+      <p>为保障 3.5 小时内跑通全链路并实现免费云端托管，前端基于 React + Vite + TypeScript 构建，通过 <code>ThemeContext</code> 同步控制 HTML 根节点的 <code>data-theme="light | dark"</code> 属性与 <code>lightweight-charts</code> 实例的 <code>chart.applyOptions()</code>；后端基于 FastAPI + Pydantic 提供标准化 JSON 接口，行情数据全部由本地确定性 Mock 引擎生成，零外部依赖，保证前端永不报错。</p>
 
       <figure>
         <svg viewBox="0 0 880 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="前后端分离系统架构图">
@@ -552,15 +552,15 @@
 
           <!-- Box 3: Data Source -->
           <rect x="644" y="34" width="208" height="172" rx="6" fill="#F8F9FD" stroke="#E0E3EB" stroke-width="1.5"/>
-          <text x="748" y="64" text-anchor="middle" font-size="14" font-weight="700" fill="#131722">双模数据源</text>
+          <text x="748" y="64" text-anchor="middle" font-size="14" font-weight="700" fill="#131722">确定性 Mock 数据源</text>
           <line x1="664" y1="78" x2="832" y2="78" stroke="#E0E3EB" stroke-width="1"/>
-          <text x="664" y="104" font-size="12" font-weight="600" fill="#131722">主通道：AKShare 实时接口</text>
+          <text x="664" y="104" font-size="12" font-weight="600" fill="#131722">按标的代码哈希生成</text>
           <text x="664" y="124" font-size="12" fill="#4A4F5B">A 股 / 基金 / 全球指数行情</text>
           <line x1="664" y1="142" x2="832" y2="142" stroke="#E0E3EB" stroke-width="1" stroke-dasharray="4 3"/>
-          <text x="664" y="166" font-size="12" font-weight="600" fill="#131722">兜底通道：确定性 Mock 引擎</text>
-          <text x="664" y="186" font-size="12" fill="#4A4F5B">零外部依赖，保障 100% 可访问</text>
+          <text x="664" y="166" font-size="12" font-weight="600" fill="#131722">零外部依赖</text>
+          <text x="664" y="186" font-size="12" fill="#4A4F5B">离线可用，保障 100% 可访问</text>
         </svg>
-        <figcaption>图 3：前后端分离系统架构图——前端双主题状态与后端双模数据源解耦，确保演示与线上访问零报错。</figcaption>
+        <figcaption>图 3：前后端分离系统架构图——前端双主题状态与后端确定性数据源解耦，确保演示与线上访问零报错。</figcaption>
       </figure>
 
       <table>
@@ -578,7 +578,7 @@
             <td class="num">GET</td>
             <td><code>/api/v1/health</code></td>
             <td>无</td>
-            <td>返回 <code>{ status: "ok", data_mode: "akshare|mock" }</code>，供云端探活</td>
+            <td>返回 <code>{ status: "ok", data_mode: "mock" }</code>，供云端探活</td>
           </tr>
           <tr>
             <td class="num">GET</td>
@@ -644,7 +644,7 @@
 
     <ol>
       <li><strong>Phase 0（0–20 分钟）：项目初始化与双主题令牌注入</strong>——创建 Monorepo 仓库，配置前端 Vite + React 与后端 FastAPI 虚拟环境；在 <code>tokens.css</code> 中声明 <code>:root[data-theme="light"]</code> 与 <code>:root[data-theme="dark"]</code> 两套原子色彩变量。</li>
-      <li><strong>Phase 1（20–65 分钟）：打通前后端通信硬性底线</strong>——实现后端 4 个 REST 接口与 Pydantic 校验（内置确定性 Mock 与 <a href="https://akshare.akfamily.xyz/introduction.html" target="_blank" rel="noopener">AKShare</a> 适配），前端完成“输入股票代码 → 发起异步请求 → 控制台无报错渲染 JSON 行情”。</li>
+      <li><strong>Phase 1（20–65 分钟）：打通前后端通信硬性底线</strong>——实现后端 4 个 REST 接口与 Pydantic 校验（内置确定性 Mock 适配器），前端完成“输入股票代码 → 发起异步请求 → 控制台无报错渲染 JSON 行情”。</li>
       <li><strong>Phase 2（65–165 分钟）：TradingView 排版与主题联动</strong>——实现顶部胶囊搜索框、65/35 主图与自选栏、底部三栏微图网格；编写 <code>ThemeContext</code> 与 <code>ThemeToggle</code> 组件，支持 <code>localStorage</code> 持久化与系统偏好检测，并在切换主题时调用 <code>chart.applyOptions()</code> 实时重绘图表背景、网格与刻度文字颜色。</li>
       <li><strong>Phase 3（165–210 分钟）：免费托管部署与极简交付</strong>——后端部署至 <a href="https://render.com/hosting/fastapi" target="_blank" rel="noopener">Render</a> 并配置 <code>CORS_ORIGINS</code>；前端部署至 Vercel 并注入 <code>VITE_API_BASE_URL</code>，验证公网环境下浅色/暗色切换与行情查询均正常运行。</li>
     </ol>
@@ -669,7 +669,7 @@
     ├── app/
     │   ├── main.py                    # FastAPI 入口与 CORS 中间件配置
     │   ├── routers/stocks.py          # /search, /quote, /history 路由实现
-    │   └── services/market_data.py    # AKShare 采集与确定性 Mock 降级逻辑
+    │   └── services/market_data.py    # 确定性 Mock 行情生成逻辑
     └── requirements.txt</code></pre>
 
     <h3>上线前四项核心验收标准</h3>
@@ -695,7 +695,6 @@
       <li><a href="https://developer.apple.com/cn/design/human-interface-guidelines/dark-mode" target="_blank" rel="noopener">Apple Human Interface Guidelines — 深色模式</a></li>
       <li><a href="https://developer.apple.com/cn/design/human-interface-guidelines/color" target="_blank" rel="noopener">Apple Human Interface Guidelines — 色彩系统</a></li>
       <li><a href="https://developer.apple.com/cn/design/human-interface-guidelines/layout" target="_blank" rel="noopener">Apple Human Interface Guidelines — 布局规范</a></li>
-      <li><a href="https://akshare.akfamily.xyz/introduction.html" target="_blank" rel="noopener">AKShare 开源财经数据接口库文档</a></li>
       <li><a href="https://vercel.com/docs/frameworks/backend/fastapi" target="_blank" rel="noopener">Vercel 官方文档 — FastAPI 部署指南</a></li>
       <li><a href="https://render.com/docs/deploy-fastapi" target="_blank" rel="noopener">Render 官方文档 — Deploy a FastAPI App</a></li>
     </ol>

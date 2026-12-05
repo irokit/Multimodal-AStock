@@ -27,7 +27,7 @@ API 前缀：`/api/v1`。所有响应均为 UTF-8 JSON；行情数值使用 JSON
 }
 ```
 
-`is_mock` 在使用 Mock 或实时提供方回退时为 `true`，连接到真实提供方成功时为 `false`。
+`is_mock` 标记数据是否为本地生成的模拟行情，当前实现恒为 `true`。
 
 ## `GET /api/v1/stocks/{symbol}/history?range=1M|3M|1Y`
 

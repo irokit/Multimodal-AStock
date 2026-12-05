@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 class Health(BaseModel):
     status: Literal["ok"] = "ok"
-    data_mode: Literal["akshare", "mock"]
+    data_mode: Literal["mock"]
     timestamp: datetime
 
 
@@ -49,3 +49,28 @@ class History(BaseModel):
     range: Literal["1M", "3M", "1Y"]
     points: list[Candle]
     is_mock: bool
+
+
+class StockIntelFetchRequest(BaseModel):
+    query: str
+    limit: int = 20
+    source: str = "announcement"
+
+
+class StockIntelItem(BaseModel):
+    id: int
+    stock_code: str
+    source: str
+    title: str
+    raw_content: str
+    clean_content: str
+    url: str
+    published_at: str
+    fetched_at: str
+    author: str = ""
+    heat_score: int = 0
+
+
+class StockIntelList(BaseModel):
+    total: int
+    items: list[StockIntelItem]
