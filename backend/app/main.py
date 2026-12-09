@@ -12,7 +12,7 @@ from app.stock_intel import fetch_and_store, list_stock_intel
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 market_data = MarketData()
-app = FastAPI(title="StockPulse API", version="1.0.0", description="Stock and index dashboard backed by deterministic mock data.")
+app = FastAPI(title="StockPulse API", version="1.0.0", description="A-share market data and technical indicators.")
 origins = [value.strip() for value in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if value.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"], allow_headers=["*"])
 
@@ -60,11 +60,11 @@ def quote(symbol: str):
 
 
 @app.get("/api/v1/stocks/{symbol}/history", response_model=History, tags=["stocks"])
-def history(symbol: str, range: str = Query(default="1M", pattern="^(1M|3M|1Y)$")):
+def history(symbol: str, range: str = Query(default="1M", pattern="^(1M|3M|1Y)$"), frequency: str = Query(default="daily", pattern="^(daily|intraday)$")):
     if not symbol.strip() or len(symbol) > 24:
         raise HTTPException(status_code=422, detail="symbol must contain 1 to 24 characters")
-    points, is_mock = market_data.history(symbol, range)
-    return History(symbol=symbol.upper(), range=range, points=points, is_mock=is_mock)
+    points, is_mock = market_data.history(symbol, range, frequency)
+    return History(symbol=symbol.upper(), range=range, points=points, is_mock=is_mock, frequency=frequency)
 
 
 @app.get("/api/v1/intel/scheduler", tags=["A-share intel"])

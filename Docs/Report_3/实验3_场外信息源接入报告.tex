@@ -331,6 +331,14 @@ border="0" data-code="K 600519|1|1" ...
     \label{fig:rawclean}
 \end{figure}
 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1.0\textwidth]{fig3.png}
+    \caption{博查搜索接口返回的原始响应与清洗文本对比。第二条与第三条为清洗后的结果；第一条为未经处理的原始响应。数据来自博查搜索接口的真实抓取。}
+    \label{fig:bocha}
+\end{figure}
+
+
 \subsection{接口验证}
 
 后端以 \texttt{uvicorn app.main:app --host 0.0.0.0 --port 8000} 启动后逐一请求。

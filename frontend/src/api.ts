@@ -1,6 +1,6 @@
 export type Stock = { symbol: string; name: string; market: string; exchange: string }
-export type Quote = Stock & { price: number; change: number; change_pct: number; open: number; high: number; low: number; prev_close: number; volume: number; turnover: number; is_mock: boolean; timestamp: string }
-export type Point = { time: number | string; open: number; high: number; low: number; close: number; volume: number }
+export type Quote = Stock & { price: number; change: number; change_pct: number; open: number; high: number; low: number; prev_close: number; volume: number; turnover: number | null; source: "sina" | "daily"; timestamp: string }
+export type Point = { time: number | string; open: number; high: number; low: number; close: number; volume: number; ma5?: number; ma20?: number; macd?: number; signal?: number; rsi14?: number }
 export type Period = '1M' | '3M' | '1Y'
 export type StockIntelItem = { id: number; stock_code: string; source: string; title: string; raw_content: string; clean_content: string; url: string; published_at: string; fetched_at: string; author: string; heat_score: number }
 export type IntelKind = 'announcement' | 'hot_post' | 'search'
@@ -8,7 +8,7 @@ export type IntelSort = 'time' | 'hot'
 const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 
 async function get<T>(path: string): Promise<T> {
-  const response = await fetch(`${base}${path}`)
+  const response = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(25_000) })
   if (!response.ok) throw new Error(`行情接口返回 ${response.status}`)
   return await response.json() as T
 }
@@ -16,7 +16,7 @@ async function get<T>(path: string): Promise<T> {
 export const api = {
   search: (q: string) => get<{ items: Stock[] }>(`/api/v1/stocks/search?q=${encodeURIComponent(q)}`),
   quote: (symbol: string) => get<Quote>(`/api/v1/stocks/${encodeURIComponent(symbol)}/quote`),
-  history: (symbol: string, period: Period) => get<{ points: Point[]; is_mock: boolean }>(`/api/v1/stocks/${encodeURIComponent(symbol)}/history?range=${period}`),
+  history: (symbol: string, period: Period, frequency: 'daily' | 'intraday' = 'daily') => get<{ points: Point[]; is_mock: boolean; frequency: string }>(`/api/v1/stocks/${encodeURIComponent(symbol)}/history?range=${period}&frequency=${frequency}`),
   intel: (query: string, source: IntelKind, sort: IntelSort = 'time') => get<{ total: number; items: StockIntelItem[] }>(`/api/v1/intel?query=${encodeURIComponent(query)}&source=${source}&sort=${sort}`),
   async fetchIntel(query: string, source: IntelKind) {
     const response = await fetch(`${base}/api/v1/intel/fetch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, source, limit: 20 }) })

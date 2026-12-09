@@ -1,6 +1,6 @@
 # StockPulse
 
-StockPulse 是一个前后端分离的股票与全球市场看板。前端使用 React、TypeScript、Vite 和 TradingView Lightweight Charts，采用主图与右侧自选栏布局，并提供浅色、暗色主题切换。FastAPI 后端提供股票搜索、报价和历史 K 线接口，全部行情由本地确定性 Mock 数据生成，不依赖任何外部行情服务。
+StockPulse 是一个前后端分离的股票与全球市场看板。前端使用 React、TypeScript、Vite 和 TradingView Lightweight Charts，采用主图与右侧自选栏布局，并提供浅色、暗色主题切换。FastAPI 后端提供股票搜索、报价和历史 K 线接口，A 股行情通过新浪财经接口获取，AkShare 用于历史行情解析。
 
 ## 功能
 
@@ -10,7 +10,7 @@ StockPulse 是一个前后端分离的股票与全球市场看板。前端使用
 - 下方三栏展示市场资金流、全球指数微图、债券收益率和摘要。
 - 浅色为默认主题。主题切换后页面和 Lightweight Charts 画布同步更新，并保存在浏览器 `localStorage`。首次访问遵循系统主题偏好。
 - 响应式布局支持桌面和手机屏幕。
-- FastAPI 自动提供 OpenAPI 页面，默认 Mock 数据不依赖外部行情服务。
+- FastAPI 自动提供 OpenAPI 页面，行情接口需要访问外部数据源。
 
 ## 技术栈
 
@@ -18,7 +18,7 @@ StockPulse 是一个前后端分离的股票与全球市场看板。前端使用
 |---|---|
 | 前端 | React 19、TypeScript、Vite、Lightweight Charts 5 |
 | 后端 | Python 3.10+、FastAPI、Pydantic 2、Uvicorn |
-| 行情数据 | 确定性 Mock 适配器，本地生成，无需外部依赖 |
+| 行情数据 | 新浪财经，AkShare 历史 K 线接口 |
 | 部署 | 可部署至自有服务器 |
 
 ## 目录结构
@@ -34,7 +34,7 @@ StockPulse 是一个前后端分离的股票与全球市场看板。前端使用
 ├── backend/
 │   ├── app/main.py                      # FastAPI、CORS 与路由
 │   ├── app/models.py                    # Pydantic 响应模型
-│   ├── app/market_data.py               # 确定性 Mock 行情适配器
+│   ├── app/market_data.py               # A 股行情适配器
 │   ├── app/stock_intel.py               # 场外信息主流程：清洗、去重与入库
 │   ├── app/search_api.py                # 博查 Web Search 适配器
 │   └── app/scheduler.py                 # 定时抓取调度
@@ -89,13 +89,9 @@ npm run dev
 
 前端可在 `frontend/.env` 设置 `VITE_API_BASE_URL`。本地开发留空即可使用 Vite 代理。前后端分开部署时，设置为后端根地址，末尾不要加 `/`。
 
-## 行情与模拟数据
+## 行情数据
 
-内置 `000001` 上证指数、`399001` 深证成指、`000300` 沪深 300、`N225` 日经 225、`002910`、`AAPL`、`NVDA` 和 `TSLA`。Mock 报价和历史数据由标的代码稳定生成，同一代码每次得到完全相同的走势，便于重复调试。未内置代码也可在搜索框提交，后端会为其生成演示行情。所有数据在本地生成，服务不访问任何外部行情服务，因此在无外网的环境下也能正常运行。
-
-响应中的 `is_mock` 字段用于标记当前是否为模拟数据，当前实现恒为 `true`。搜索列表为内置标的目录。
-
-资金流、国际指数微图、商品和债券栏目前使用前端演示数据。当前 API 契约覆盖健康检查、股票搜索、报价和历史数据。
+在搜索框输入 A 股六位代码。看板支持日线与 5 分钟行情。行情不可用时接口返回 HTTP 503，页面使用破折号表示缺失数值。快照不可用时，报价区显示最近日线报价。
 
 ## 场外信息与搜索适配器
 

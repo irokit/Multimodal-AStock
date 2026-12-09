@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 class Health(BaseModel):
     status: Literal["ok"] = "ok"
-    data_mode: Literal["mock"]
+    data_mode: Literal["sina"]
     timestamp: datetime
 
 
@@ -30,8 +30,9 @@ class Quote(Stock):
     low: float
     prev_close: float
     volume: int
-    turnover: float
-    is_mock: bool
+    turnover: float | None
+    source: Literal["sina", "daily"]
+    is_mock: Literal[False] = False
     timestamp: datetime
 
 
@@ -42,13 +43,19 @@ class Candle(BaseModel):
     low: float
     close: float
     volume: int
+    ma5: float | None = None
+    ma20: float | None = None
+    macd: float | None = None
+    signal: float | None = None
+    rsi14: float | None = None
 
 
 class History(BaseModel):
     symbol: str
     range: Literal["1M", "3M", "1Y"]
     points: list[Candle]
-    is_mock: bool
+    is_mock: Literal[False] = False
+    frequency: Literal["daily", "intraday"] = "daily"
 
 
 class StockIntelFetchRequest(BaseModel):
