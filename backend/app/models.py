@@ -48,6 +48,8 @@ class Candle(BaseModel):
     macd: float | None = None
     signal: float | None = None
     rsi14: float | None = None
+    abnormal_volume: bool = False
+    price_limit: Literal["limit_up", "limit_down"] | None = None
 
 
 class History(BaseModel):

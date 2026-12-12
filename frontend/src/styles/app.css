@@ -94,6 +94,37 @@ kbd { font-size: 11px; }
   .page-footer { font-size: 11px; }
 }
 
+.analytics-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.4fr); gap: 14px; margin-top: 16px; }
+.analytics-panel, .event-summary { min-width: 0; padding: 17px; border: 1px solid var(--border-hairline); background: var(--bg-panel); }
+.analytics-panel > header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.analytics-panel h2, .event-summary h2 { margin: 0; color: var(--text-primary); font-size: 15px; font-weight: 550; }
+.comparison-toggle { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.comparison-toggle:hover { color: var(--accent-blue); }
+.analytics-panel > header > span, .analytics-panel > p, .event-summary p { color: var(--text-tertiary); font-size: 12px; }
+.flow-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
+.flow-summary > div { display: grid; gap: 8px; }
+.flow-summary span { color: var(--text-tertiary); font-size: 12px; }
+.flow-summary b { font: 16px "IBM Plex Mono", Consolas, monospace; }
+.analytics-panel > p { margin: 18px 0 0; line-height: 1.5; }
+.analytics-panel > p.panel-placeholder { margin-top: 12px; color: var(--text-tertiary); font-size: 11px; }
+.comparison-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, auto); grid-auto-flow: column; column-gap: 24px; margin-top: 10px; }
+.comparison-heading { align-items: baseline !important; }
+.comparison-heading h2 { display: flex; align-items: baseline; gap: 6px; }
+.comparison-heading h2 button { padding: 0; border: 0; background: transparent; color: var(--text-tertiary); font: inherit; cursor: pointer; }
+.comparison-heading h2 button:hover { color: var(--text-secondary); }
+.comparison-heading h2 button.current { color: var(--text-primary); }
+.comparison-heading h2 > span { color: var(--text-tertiary); font-size: 12px; }
+.comparison-list > div { min-width: 0; min-height: 34px; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; border-bottom: 1px solid var(--border-hairline); }
+.comparison-list span { overflow: hidden; color: var(--text-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.comparison-list b, .comparison-list em { color: var(--text-primary); font: 12px "IBM Plex Mono", Consolas, monospace; font-style: normal; font-weight: 400; }
+.comparison-list em.up, .flow-summary .up { color: #089981; }
+.comparison-list em.down, .flow-summary .down { color: #f23645; }
+.event-summary { margin-top: 14px; }
+.event-summary > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.event-summary > div > span { padding: 7px 10px; border: 1px solid var(--border-hairline); color: var(--text-secondary); font-size: 12px; }
+.event-summary p { margin: 12px 0 0; }
+@media (max-width: 720px) { .analytics-grid { grid-template-columns: 1fr; }.comparison-list { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; }.flow-summary { gap: 6px; }.flow-summary b { font-size: 14px; } }
+
 .intel-major-section { margin-top: 38px; }
 .intel-major-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
 .intel-major-heading h2 { margin: 5px 0 0; color: var(--text-primary); font-size: 20px; font-weight: 550; }

@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from time import monotonic
 import logging
+import json
 
 import pandas as pd
 import requests
@@ -40,6 +41,78 @@ class MarketData:
         q = query.strip().lower()
         return [stock for stock in UNIVERSE if not q or q in stock.symbol.lower() or q in stock.name.lower()][:12]
 
+    @staticmethod
+    def _get(url: str, **kwargs) -> requests.Response:
+        response = requests.get(url, timeout=(5, 12), **kwargs)
+        response.raise_for_status()
+        return response
+
+    @lru_cache(maxsize=128)
+    def _flow_cached(self, code: str, window: int) -> dict:
+        """Estimate stock-specific money flow from recent five-minute bars."""
+        import akshare as ak
+
+        bars = ak.stock_zh_a_minute(symbol=self._sina_symbol(code), period="5", adjust="")
+        if bars.empty:
+            raise HTTPException(503, "新浪分钟行情暂不可用")
+        recent = bars.tail(48).copy()
+        recent["amount"] = pd.to_numeric(recent["amount"], errors="coerce").fillna(0)
+        rising = pd.to_numeric(recent["close"]) >= pd.to_numeric(recent["open"])
+        inflow = float(recent.loc[rising, "amount"].sum())
+        outflow = float(recent.loc[~rising, "amount"].sum())
+        return {
+            "inflow": round(inflow, 2), "outflow": round(outflow, 2),
+            "net": round(inflow - outflow, 2), "window_bars": len(recent),
+            "method": "5分钟K线方向估算，非逐笔主动买卖统计",
+            "as_of": datetime.now(timezone.utc),
+        }
+
+    def flow(self, code: str) -> dict:
+        try:
+            return self._flow_cached(code, int(monotonic() // 60))
+        except Exception as error:
+            logger.warning("Sina money flow unavailable for %s: %s", code, error)
+            raise HTTPException(503, "新浪资金流估算暂时不可用") from error
+
+    @lru_cache(maxsize=2)
+    def _comparison_cached(self, window: int) -> dict:
+        quote_symbols = ["sh000001", "sz399001", "sh000300", "sh000016", "sh000688",
+                         "sz399006", "sh000905", "sh000852", "sz399005", "sh000010"]
+        payload = self._get(
+            "https://hq.sinajs.cn/list=" + ",".join(quote_symbols),
+            headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.sina.com.cn/"},
+        ).content.decode("gb18030", errors="replace")
+        indices = []
+        for line in payload.splitlines():
+            if '="' not in line:
+                continue
+            symbol_key, raw = line.split('="', 1)
+            fields = raw.split('"', 1)[0].split(",")
+            if len(fields) < 4 or not fields[0]:
+                continue
+            previous, price = float(fields[2]), float(fields[3])
+            indices.append({"symbol": symbol_key.rsplit("_", 1)[-1], "name": fields[0],
+                            "price": price, "change_pct": round((price / previous - 1) * 100, 2) if previous else 0})
+        sector_text = self._get("http://vip.stock.finance.sina.com.cn/q/view/newSinaHy.php").text
+        sector_data = json.loads(sector_text[sector_text.index("{"):sector_text.rfind("}") + 1])
+        sectors = []
+        for value in sector_data.values():
+            fields = value.split(",")
+            if len(fields) > 7:
+                try:
+                    sectors.append({"name": fields[1], "change_pct": round(float(fields[5]), 2), "turnover": float(fields[7])})
+                except ValueError:
+                    continue
+        sectors.sort(key=lambda item: item["change_pct"], reverse=True)
+        return {"indices": indices[:10], "sectors": sectors[:10], "as_of": datetime.now(timezone.utc)}
+
+    def comparison(self) -> dict:
+        try:
+            return self._comparison_cached(int(monotonic() // 180))
+        except Exception as error:
+            logger.warning("Sina market comparison unavailable: %s", error)
+            raise HTTPException(503, "新浪大盘与板块数据暂时不可用") from error
+
     @lru_cache(maxsize=128)
     def _recent_history(self, code: str, period: str, frequency: str, window: int) -> list[Candle]:
         import akshare as ak
@@ -63,12 +136,22 @@ class MarketData:
         delta = close.diff()
         gain, loss = delta.clip(lower=0).rolling(14).mean(), (-delta.clip(upper=0)).rolling(14).mean()
         rsi = (100 * gain / (gain + loss)).mask((gain == 0) & (loss == 0), 50)
+        previous_close = close.shift(1)
+        average_volume = pd.to_numeric(frame["volume"], errors="coerce").rolling(20, min_periods=5).mean().shift(1)
         candles = []
         for index, row in frame.reset_index(drop=True).iterrows():
             row_time = pd.Timestamp(row[date_column])
             if frequency == "daily" and row_time.date() < cutoff:
                 continue
             volume = float(row["volume"])
+            limit_rate = 0.2 if code.startswith(("300", "301", "688", "689")) else 0.3 if code.startswith(("4", "8", "92")) else 0.1
+            prior = previous_close.iloc[index]
+            price_limit = None
+            if pd.notna(prior) and prior > 0:
+                if float(row["close"]) >= round(prior * (1 + limit_rate) - 0.011, 2):
+                    price_limit = "limit_up"
+                elif float(row["close"]) <= round(prior * (1 - limit_rate) + 0.011, 2):
+                    price_limit = "limit_down"
             candle_time = int(row_time.tz_localize("Asia/Shanghai").timestamp()) if frequency == "intraday" else row_time.date().isoformat()
             candles.append(Candle(
                 time=candle_time, open=float(row["open"]), high=float(row["high"]),
@@ -77,6 +160,8 @@ class MarketData:
                 ma20=float(ma20.iloc[index]) if pd.notna(ma20.iloc[index]) else None,
                 macd=float(macd_line.iloc[index]), signal=float(signal.iloc[index]),
                 rsi14=float(rsi.iloc[index]) if pd.notna(rsi.iloc[index]) else None,
+                abnormal_volume=bool(pd.notna(average_volume.iloc[index]) and average_volume.iloc[index] > 0 and volume >= average_volume.iloc[index] * 2.5),
+                price_limit=price_limit if frequency == "daily" else None,
             ))
         if not candles:
             raise ValueError("新浪行情源没有所选周期的数据")

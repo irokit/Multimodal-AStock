@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { AreaSeries, CandlestickSeries, ColorType, createChart, HistogramSeries, LineSeries, type IChartApi, type Time } from 'lightweight-charts'
+import { AreaSeries, CandlestickSeries, ColorType, createChart, createSeriesMarkers, HistogramSeries, LineSeries, type IChartApi, type Time } from 'lightweight-charts'
 import type { Period, Point } from '../api'
 import type { Theme } from '../context/ThemeContext'
 
@@ -24,7 +24,14 @@ export function MainChart({ points, period, candles, theme, onHover }: { points:
     })
     chart.current = instance
     if (candles) {
-      instance.addSeries(CandlestickSeries, { upColor: '#089981', downColor: '#f23645', borderVisible: false, wickUpColor: '#089981', wickDownColor: '#f23645' }).setData(points.map(p => ({ time: p.time as Time, open: p.open, high: p.high, low: p.low, close: p.close })))
+      const candleSeries = instance.addSeries(CandlestickSeries, { upColor: '#089981', downColor: '#f23645', borderVisible: false, wickUpColor: '#089981', wickDownColor: '#f23645' })
+      candleSeries.setData(points.map(p => ({ time: p.time as Time, open: p.open, high: p.high, low: p.low, close: p.close })))
+      createSeriesMarkers(candleSeries, points.flatMap(point => {
+        const label = point.price_limit === 'limit_up' ? '涨停' : point.price_limit === 'limit_down' ? '跌停' : point.abnormal_volume ? '异量' : null
+        if (!label) return []
+        const up = point.price_limit === 'limit_up'
+        return [{ time: point.time as Time, position: up ? 'belowBar' as const : 'aboveBar' as const, color: up ? '#f23645' : point.price_limit === 'limit_down' ? '#089981' : '#f5a623', shape: up ? 'arrowUp' as const : 'arrowDown' as const, text: label }]
+      }))
       instance.addSeries(LineSeries, { color: '#f5a623', lineWidth: 1, title: 'MA5' }).setData(points.filter(p => p.ma5 != null).map(p => ({ time: p.time as Time, value: p.ma5! })))
       instance.addSeries(LineSeries, { color: '#2962ff', lineWidth: 1, title: 'MA20' }).setData(points.filter(p => p.ma20 != null).map(p => ({ time: p.time as Time, value: p.ma20! })))
     } else {

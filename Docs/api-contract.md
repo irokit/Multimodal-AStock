@@ -24,6 +24,8 @@ API 前缀：`/api/v1`。所有响应均为 UTF-8 JSON；行情数值使用 JSON
 
 默认查询一个月日线。日线时间为日期字符串，5 分钟行情时间为 Unix 秒。行情通过新浪财经接口获取，不可用时返回 HTTP 503。历史响应和报价响应保留兼容字段 `is_mock`，值始终为 `false`。
 
+个股资金流估算使用 `GET /api/v1/stocks/{symbol}/flow`，大盘和板块对比使用独立的 `GET /api/v1/market/comparison`。切换个股只会刷新资金流估算，对比数据独立刷新并由后端缓存三分钟。
+
 ## `GET /api/v1/intel?query={code}&source={source}&sort={sort}&limit={limit}`
 
 查询已入库的场外信息。`source` 可取 `all`、`announcement`、`hot_post`、`search`，默认 `all`；`sort` 可取 `time`、`hot`，默认 `time`；`limit` 取值 1 到 100。

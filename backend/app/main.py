@@ -67,6 +67,18 @@ def history(symbol: str, range: str = Query(default="1M", pattern="^(1M|3M|1Y)$"
     return History(symbol=symbol.upper(), range=range, points=points, is_mock=is_mock, frequency=frequency)
 
 
+@app.get("/api/v1/stocks/{symbol}/flow", tags=["stocks"])
+def stock_flow(symbol: str):
+    if not symbol.strip() or len(symbol) > 24:
+        raise HTTPException(status_code=422, detail="symbol must contain 1 to 24 characters")
+    return market_data.flow(market_data._code(symbol))
+
+
+@app.get("/api/v1/market/comparison", tags=["market"])
+def market_comparison():
+    return market_data.comparison()
+
+
 @app.get("/api/v1/intel/scheduler", tags=["A-share intel"])
 def scheduler_status():
     """返回定时抓取任务的当前状态与最近一轮结果。"""
