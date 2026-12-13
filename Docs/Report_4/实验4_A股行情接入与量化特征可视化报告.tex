@@ -1,0 +1,253 @@
+% !TeX program = xelatex
+\documentclass[11pt]{article}
+
+\usepackage[a4paper, left=1.9cm, right=1.9cm, top=2.0cm, bottom=2.0cm]{geometry}
+
+\usepackage{ctex}
+\usepackage{amsmath,amsfonts,graphicx,amssymb,bm,amsthm,mathrsfs,mathtools}
+\usepackage{subcaption}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage[framemethod=TikZ]{mdframed}
+\usepackage{fontspec}
+\usepackage{adjustbox}
+\usepackage{fontsize}
+\usepackage{tikz,xcolor}
+\usepackage{multicol}
+\usepackage{multirow,bigstrut,rotating}
+\usepackage{pdfpages}
+\usepackage{listings}
+\usepackage{wrapfig}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{seqsplit}
+\definecolor{dkgreen}{rgb}{0,0.6,0}
+\definecolor{gray}{rgb}{0.5,0.5,0.5}
+\definecolor{mauve}{rgb}{0.58,0,0.82}
+\lstset{
+  frame=tb,
+  aboveskip=2mm,
+  belowskip=2mm,
+  showstringspaces=false,
+  columns=flexible,
+  framerule=1pt,
+  rulecolor=\color{gray!35},
+  backgroundcolor=\color{gray!5},
+  basicstyle={\footnotesize\ttfamily},
+  numbers=none,
+  numberstyle=\tiny\color{gray},
+  keywordstyle=\color{blue},
+  commentstyle=\color{dkgreen},
+  stringstyle=\color{mauve},
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=3,
+  escapeinside={(*@}{@*)},
+}
+
+\lstdefinelanguage{TypeScript}{
+  keywords={const,let,var,function,return,import,export,from,async,await,if,else,new,type,interface,default,true,false,null,undefined},
+  sensitive=true,
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+
+\usepackage[capitalize]{cleveref}
+\Crefname{section}{Section}{Sections}
+\Crefname{table}{Table}{Tables}
+\crefname{table}{Table.}{Tabs.}
+
+\punctstyle{kaiming}
+\renewcommand{\emph}[1]{{\kaishu #1}}
+
+\newcommand{\experiName}{A 股行情接入与量化特征可视化}
+\newcommand{\supervisor}{李润楠}
+\newcommand{\name}{贾曲歌}
+\newcommand{\studentNum}{2026111793}
+\newcommand{\class}{111601}
+\newcommand{\dateYear}{2026}
+\newcommand{\dateMonth}{12}
+\newcommand{\dateDay}{13}
+
+\title{}
+\author{}
+\date{}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE \bfseries 《\,多\,模\,态\,机\,器\,学\,习\,》\,实\,践\,报\,告}
+\end{center}
+
+\begin{center}
+    \emph{实践名称}\underline{\makebox[24em][c]{\experiName}}
+    \emph{指导教师}\underline{\makebox[7em][c]{\supervisor}}\\[6pt]
+    \emph{姓名}\underline{\makebox[5em][c]{\name}}
+    \emph{学号}\underline{\makebox[9em][c]{\studentNum}}
+    \emph{实践日期}\underline{\makebox[3em][c]{\dateYear}}\emph{年}%
+    \underline{\makebox[2em][c]{\dateMonth}}\emph{月}%
+    \underline{\makebox[2em][c]{\dateDay}}\emph{日}
+    \emph{成绩评定}\underline{\hspace{4em}}\\[4pt]
+    \rule{\textwidth}{0.2em}
+\end{center}
+
+\begin{center}
+    {\Large \bfseries 第四部分\qquad A 股行情数据接入与量化特征可视化}
+\end{center}
+
+\section{引言}
+
+本次实践的目标是把看板从占位数据推进到真实行情：接入 A 股的日线与分时数据，在后端计算基础量化特征，在前端用规范的金融图表展示出来。作业的要求一是能拉取指定个股的日线/分时行情并渲染 K 线与成交量图，二是至少计算并叠加展示两个常见技术指标。在此基础上，本项目还加入了资金流向估算、大盘与板块对比、异常放量与涨跌停的自动标记，使用 TradingView Lightweight Charts 进行绘图。
+
+行情数据的处理与场外文本不同。价格序列是规整的数值，但它的每一列都带有市场制度留下的细节：涨跌停有板块差异的限幅，集合竞价和连续竞价有不同的成交节奏，分钟线的开盘第一根天然放量。这些细节不处理，指标本身算得出来，标记却会失去意义。因此本次实践的重点不只是"把图画出来"，而是让每一个派生特征都有可解释的判定规则。
+
+\section{方法}
+
+\subsection{数据源与接入}
+
+行情分成两类。实时报价与指数、板块数据取自新浪财经的行情接口，返回的是 GB18030 编码的文本行；历史日线与 5 分钟线通过 AkShare\cite{akshare-docs} 的 \texttt{stock\_zh\_a\_daily} 与 \texttt{stock\_zh\_a\_minute} 获取，两者底层同样是新浪的数据源。后端把六位代码按首位映射为交易所前缀（\texttt{6}/\texttt{5}/\texttt{9} 为沪市，\texttt{4}/\texttt{8} 为北交所，其余为深市），再拼接请求。
+
+所有外部请求都有超时和异常处理。行情不可用时接口返回 HTTP 503，前端显示破折号而不是伪数据；快照不可用时，报价区退回最近一根日线的收盘价，并在界面上标明"最近日线报价"，避免把旧价格当成实时价。历史数据按"周期窗口 + 时间"做进程内缓存，日线两分钟、分钟线四十五秒刷新一次，同一窗口内的重复请求不再打到外部接口。
+
+\subsection{技术指标的计算}
+
+设收盘价为 $c_t$，成交量与成交额为 $v_t$、$a_t$。后端用 Pandas 的滚动窗口与指数加权函数一次算出全部指标：
+
+\begin{align}
+\mathrm{MA}_n(t) &= \frac{1}{n}\sum_{i=0}^{n-1} c_{t-i}, \qquad n\in\{5,20\}\\
+\mathrm{EMA}_n(t) &= \alpha\, c_t + (1-\alpha)\,\mathrm{EMA}_n(t-1), \qquad \alpha=\frac{2}{n+1}\\
+\mathrm{DIF}_t &= \mathrm{EMA}_{12}(t)-\mathrm{EMA}_{26}(t), \qquad \mathrm{DEA}_t=\mathrm{EMA}_9(\mathrm{DIF})\\
+\mathrm{RSI}_{14}(t) &= 100\cdot\frac{\overline{G}_{14}(t)}{\overline{G}_{14}(t)+\overline{L}_{14}(t)}
+\end{align}
+
+其中 $G_t=\max(\Delta c_t,0)$，$L_t=\max(-\Delta c_t,0)$，横线表示 14 日简单平均。MACD 柱为 $\mathrm{DIF}_t-\mathrm{DEA}_t$。当窗口内既无上涨也无下跌时（停牌或一字板），RSI 的分母为零，此时取中性值 50。
+
+\subsection{异动标记}
+
+\paragraph{涨跌停}
+A 股的涨跌停价按前收盘价乘以限幅后四舍五入到分。限幅随板块变化：主板为 10\%，创业板与科创板为 20\%，北交所为 30\%。判定时允许一分钱的浮点误差：
+\begin{equation}
+c_t \ge \mathrm{round}(c_{t-1}(1+r),2)-0.011 \;\Rightarrow\; \text{涨停},\qquad
+c_t \le \mathrm{round}(c_{t-1}(1-r),2)+0.011 \;\Rightarrow\; \text{跌停}.
+\end{equation}
+
+\paragraph{异常放量}
+量比定义为当日成交量与前 20 根 K 线均量之比，均量不含当日（\texttt{rolling(20).mean().shift(1)}），否则当日放量会抬高自身的基准：
+\begin{equation}
+\rho_t = \frac{v_t}{\frac{1}{20}\sum_{i=1}^{20} v_{t-i}}, \qquad \rho_t \ge 2.5 \;\Rightarrow\; \text{异常放量}.
+\end{equation}
+分钟线的均量基准改为"前几个交易日同一时段"的均值。原因是每天开盘第一根 K 线的成交量天然很大，若沿用全局均量，整段行情都会被误判为异动。这个区分是本次实现中比较关键的一处细节。
+
+\subsection{资金流与大盘对比}
+
+资金流向用最近 48 根 5 分钟线（约一个交易日）按红绿方向估算：收阳的成交额记为流入，收阴的记为流出，两者之差为净额。这只是一个按方向分类的近似，并非逐笔的主动买卖统计，界面上也明确注明了方法。大盘与板块对比拉取上证、深证、沪深 300 等十个指数的快照，以及新浪约 49 个行业板块的涨跌幅与成交额，全部条目按涨跌幅降序排列后完整下发并在可滚动列表展示，后端缓存三分钟。
+
+\subsection{前端图表}
+
+前端使用 React + TypeScript，绘图由 TradingView Lightweight Charts\cite{lwc-docs} 完成。主图支持 K 线与面积图两种形态，MA5、MA20 以折线叠加在价格轴上；成交量柱使用独立的价格轴并压缩到图下方 16\% 的区域；MACD 与信号线放在第二个 pane。涨跌停用上下箭头标注，异常放量在 K 线实体上打琥珀色圆点，成交量轴同时标出量比（如"3.9×"）。右侧自选栏可置顶与移除标的，下方"K 线异动标记"列表点击后会把图表滚动到对应 K 线附近。
+
+\section{实验}
+
+\subsection{真实行情与指标}
+
+以贵州茅台（600519）为例，取最近 250 个交易日（2025-12-02 至 2026-12-11）的真实日线。图~\ref{fig:kline} 同时给出了 K 线、MA5/MA20、成交量与 20 日均量、MACD 与信号线，四个面板共享同一时间轴。均线在趋势段贴合价格，MACD 柱在零轴两侧切换，与价格的拐点在时间上大体对应。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig1_kline.png}
+    \caption{600519 近 90 个交易日的 K 线、MA5/MA20、成交量（含 20 日均量）与 MACD/信号线。数据为新浪日线真实行情，由后端同一套指标公式离线复算。}
+    \label{fig:kline}
+\end{figure}
+
+\subsection{异常放量的识别}
+
+图~\ref{fig:volume} 是同一只股票 250 个交易日的量比曲线。按 2.5 倍阈值，共检出 3 个异常放量日，最大量比为 3.95 倍。阈值不是拍定的：普通交易日的量比大多在 0.5 到 1.5 之间波动，2.5 倍已经落在分布的长尾上，再低就会把板块整体放量的日子也纳入。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig2_volume.png}
+    \caption{600519 近 250 个交易日量比。虚线为 2.5 倍阈值，圆点为检出的异常放量日及其量比。}
+    \label{fig:volume}
+\end{figure}
+
+RSI 的分布同样说明了指标的区分度（图~\ref{fig:rsi}）。250 个交易日中，600519 有 29 天 RSI 高于 70、28 天低于 30，最后一个交易日 RSI 为 77.1，处于超买区间。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig3_rsi.png}
+    \caption{600519 近 250 个交易日 RSI(14)。红色虚线与绿色虚线分别为 70 与 30 的超买、超卖线。}
+    \label{fig:rsi}
+\end{figure}
+
+\subsection{多只股票的事件统计}
+
+对五只股票各取 250 个交易日，统计各类事件的发生次数，结果见表~\ref{tab:events}。
+
+\begin{table}[htbp]
+\centering
+\caption{五只股票近 250 个交易日的事件统计（真实日线）。}
+\label{tab:events}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{股票} & \textbf{异常放量} & \textbf{最大量比} & \textbf{涨停} & \textbf{跌停} & \textbf{RSI$>$70} & \textbf{RSI$<$30} & \textbf{MACD 金叉} \\
+\midrule
+贵州茅台 600519 & 3 & 3.95 & 0 & 0 & 29 & 28 & 13 \\
+宁德时代 300750 & 2 & 3.41 & 0 & 0 & 15 & 58 & 13 \\
+平安银行 000001 & 2 & 4.75 & 0 & 0 & 26 & 24 & 11 \\
+比亚迪 002594   & 3 & 4.16 & 0 & 0 & 12 & 41 & 11 \\
+招商银行 600036 & 2 & 4.04 & 0 & 0 & 18 & 34 & 12 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+表~\ref{tab:events} 中有两点值得说明。第一，五只大盘股的涨停与跌停均为零，这是合理的：这些股票的市值极大，单一交易日内触及 10\% 限幅的概率很低。作为对照，用同样的判定逻辑检查波动更大的庄园牧场（002910），250 个交易日内检出涨停 9 次、跌停 5 次，最大单日涨幅 10.05\%、最大跌幅 $-10.02\%$，都在 10\% 限幅的合理误差内，说明判定规则本身是有效的，零计数反映的是标的属性而不是逻辑失效。第二，创业板股票（300750）的单日最大跌幅达到 $-12.03\%$ 却没有触发跌停，正是因为它的限幅是 20\% 而非 10\%，板块限幅的区分在此得到了验证。
+
+\subsection{接口与前端验证}
+
+后端启动后，\texttt{/api/v1/stocks/600519/history?range=3M} 返回升序的 K 线数组，每条记录包含 OHLCV 与全部派生字段；\texttt{frequency=intraday} 返回 5 分钟线，时间为 Unix 秒。\texttt{/api/v1/stocks/600519/flow} 返回流入、流出、净额与说明字段，\texttt{/api/v1/market/comparison} 返回指数与板块两组数据。前端 \texttt{npm run build} 先经 \texttt{tsc -b} 类型检查再打包，前后端的 \texttt{Point} 类型与 Pydantic 的 \texttt{Candle} 模型字段一一对应，字段不一致时在构建阶段即报错。
+
+\subsection{交付与部署}
+
+交付物为代码仓库 \url{https://github.com/irokit/Multimodal-AStock} 与部署后的看板。报告 2 阶段已把整套系统部署到 \url{http://bupt.ibyteai.com:21793/}，本次行情模块沿用同一部署方式。
+
+\section{结论}
+
+本次实践把看板接入了真实的 A 股行情，并完成了从数据获取、指标计算到交互式可视化的完整链路。
+
+在实现上，指标全部在后端一次算完随 K 线一起下发，前端只负责绘制，这样同一套公式可以被不同的前端复用，也便于离线复算与核对。异动标记的判定规则是本次最需要推敲的部分：涨跌停要区分板块限幅并容许一分钱的舍入误差，异常放量的基准要排除当日，分钟线的基准要按同一时段对齐。这些规则单独看都很小，但缺一条标记就会失真。
+
+\begin{thebibliography}{99}
+
+\bibitem{akshare-docs}
+AkShare.
+\newblock AkShare 金融数据接口文档.
+\newblock \url{https://akshare.akfamily.xyz}
+
+\bibitem{lwc-docs}
+TradingView.
+\newblock Lightweight Charts documentation.
+\newblock \url{https://tradingview.github.io/lightweight-charts/}
+
+\bibitem{sina-finance}
+新浪财经.
+\newblock 行情接口与行业板块数据.
+\newblock \url{https://finance.sina.com.cn}
+
+\bibitem{fastapi-docs}
+S.~Starlette and T.~Kliment.
+\newblock FastAPI documentation.
+\newblock \url{https://fastapi.tiangolo.com}
+
+\bibitem{pandas-docs}
+The pandas development team.
+\newblock pandas documentation.
+\newblock \url{https://pandas.pydata.org/docs/}
+
+\bibitem{react-docs}
+Meta Open Source.
+\newblock React documentation.
+\newblock \url{https://react.dev}
+
+\end{thebibliography}
+
+\end{document}

@@ -12,6 +12,8 @@ from fastapi import HTTPException
 from app.models import Candle, Quote, Stock
 
 logger = logging.getLogger("stockpulse.market")
+# 异常放量判定：当日量 >= 前 20 日均量的该倍数。
+VOLUME_SPIKE_FACTOR = 2.5
 UNIVERSE = [
     Stock(symbol="300750", name="宁德时代", market="A股", exchange="深交所"),
     Stock(symbol="002594", name="比亚迪", market="A股", exchange="深交所"),
@@ -104,7 +106,7 @@ class MarketData:
                 except ValueError:
                     continue
         sectors.sort(key=lambda item: item["change_pct"], reverse=True)
-        return {"indices": indices[:10], "sectors": sectors[:10], "as_of": datetime.now(timezone.utc)}
+        return {"indices": indices, "sectors": sectors, "as_of": datetime.now(timezone.utc)}
 
     def comparison(self) -> dict:
         try:
@@ -137,7 +139,16 @@ class MarketData:
         gain, loss = delta.clip(lower=0).rolling(14).mean(), (-delta.clip(upper=0)).rolling(14).mean()
         rsi = (100 * gain / (gain + loss)).mask((gain == 0) & (loss == 0), 50)
         previous_close = close.shift(1)
-        average_volume = pd.to_numeric(frame["volume"], errors="coerce").rolling(20, min_periods=5).mean().shift(1)
+        volume_series = pd.to_numeric(frame["volume"], errors="coerce")
+        # 日线用前 20 根 K 线的均量作基准；分钟线用“前几个交易日同一时段”的均量作基准，
+        # 否则每天开盘第一根天然放量，会把整段行情都误判成异常。
+        if frequency == "daily":
+            baseline_volume = volume_series.rolling(20, min_periods=5).mean().shift(1)
+        else:
+            slot = pd.to_datetime(frame[date_column]).dt.strftime("%H:%M")
+            baseline_volume = volume_series.groupby(slot).transform(
+                lambda values: values.shift(1).rolling(5, min_periods=2).mean()
+            )
         candles = []
         for index, row in frame.reset_index(drop=True).iterrows():
             row_time = pd.Timestamp(row[date_column])
@@ -146,12 +157,16 @@ class MarketData:
             volume = float(row["volume"])
             limit_rate = 0.2 if code.startswith(("300", "301", "688", "689")) else 0.3 if code.startswith(("4", "8", "92")) else 0.1
             prior = previous_close.iloc[index]
+            avg_volume = baseline_volume.iloc[index]
             price_limit = None
             if pd.notna(prior) and prior > 0:
                 if float(row["close"]) >= round(prior * (1 + limit_rate) - 0.011, 2):
                     price_limit = "limit_up"
                 elif float(row["close"]) <= round(prior * (1 - limit_rate) + 0.011, 2):
                     price_limit = "limit_down"
+            # 量比 = 当日成交量 / 前 20 日均量（不含当日），>= 2.5 视为异常放量。
+            volume_ratio = float(volume / avg_volume) if pd.notna(avg_volume) and avg_volume > 0 else None
+            abnormal_volume = bool(volume_ratio is not None and volume_ratio >= VOLUME_SPIKE_FACTOR)
             candle_time = int(row_time.tz_localize("Asia/Shanghai").timestamp()) if frequency == "intraday" else row_time.date().isoformat()
             candles.append(Candle(
                 time=candle_time, open=float(row["open"]), high=float(row["high"]),
@@ -160,7 +175,9 @@ class MarketData:
                 ma20=float(ma20.iloc[index]) if pd.notna(ma20.iloc[index]) else None,
                 macd=float(macd_line.iloc[index]), signal=float(signal.iloc[index]),
                 rsi14=float(rsi.iloc[index]) if pd.notna(rsi.iloc[index]) else None,
-                abnormal_volume=bool(pd.notna(average_volume.iloc[index]) and average_volume.iloc[index] > 0 and volume >= average_volume.iloc[index] * 2.5),
+                volume_ratio=round(volume_ratio, 2) if volume_ratio is not None else None,
+                change_pct=round((float(row["close"]) / float(prior) - 1) * 100, 2) if pd.notna(prior) and prior > 0 else None,
+                abnormal_volume=abnormal_volume,
                 price_limit=price_limit if frequency == "daily" else None,
             ))
         if not candles:

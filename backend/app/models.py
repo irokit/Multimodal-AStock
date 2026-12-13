@@ -48,6 +48,10 @@ class Candle(BaseModel):
     macd: float | None = None
     signal: float | None = None
     rsi14: float | None = None
+    # 相对前 20 根 K 线均量的倍数，用于解释异常放量的判定。
+    volume_ratio: float | None = None
+    # 相对上一根收盘价的涨跌幅（百分数）。
+    change_pct: float | None = None
     abnormal_volume: bool = False
     price_limit: Literal["limit_up", "limit_down"] | None = None
 

@@ -1,6 +1,6 @@
 export type Stock = { symbol: string; name: string; market: string; exchange: string }
 export type Quote = Stock & { price: number; change: number; change_pct: number; open: number; high: number; low: number; prev_close: number; volume: number; turnover: number | null; source: "sina" | "daily"; timestamp: string }
-export type Point = { time: number | string; open: number; high: number; low: number; close: number; volume: number; ma5?: number; ma20?: number; macd?: number; signal?: number; rsi14?: number; abnormal_volume?: boolean; price_limit?: 'limit_up' | 'limit_down' | null }
+export type Point = { time: number | string; open: number; high: number; low: number; close: number; volume: number; ma5?: number; ma20?: number; macd?: number; signal?: number; rsi14?: number; volume_ratio?: number | null; change_pct?: number | null; abnormal_volume?: boolean; price_limit?: 'limit_up' | 'limit_down' | null }
 export type MarketFlow = { inflow: number; outflow: number; net: number; window_bars: number; method: string; as_of: string }
 export type MarketComparison = {
   indices: { symbol: string; name: string; price: number; change_pct: number }[]
