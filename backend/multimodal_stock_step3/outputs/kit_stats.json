@@ -1,0 +1,12 @@
+{
+  "available": false,
+  "reason": "No genuine KiT output supplied. Run official KiT inference and pass its exported arrays via --kit-npz.",
+  "path_count": 0,
+  "mu_ret": null,
+  "sigma_vol": null,
+  "p_up_kit": null,
+  "q05": null,
+  "q25": null,
+  "q75": null,
+  "q95": null
+}

@@ -1,0 +1,85 @@
+{
+  "alignment": {
+    "passed": true,
+    "cases": [
+      {
+        "published_at": "2026-12-14 19:40",
+        "expected": true,
+        "actual": true,
+        "passed": true
+      },
+      {
+        "published_at": "2026-12-15 09:00",
+        "expected": true,
+        "actual": true,
+        "passed": true
+      },
+      {
+        "published_at": "2026-12-15 12:00",
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "published_at": "2026-12-15 16:00",
+        "expected": false,
+        "actual": false,
+        "passed": true
+      },
+      {
+        "published_at": "2026-12-14",
+        "expected": false,
+        "actual": false,
+        "passed": true
+      }
+    ]
+  },
+  "text": {
+    "s_ext": 0.27242853478403145,
+    "disagreement": 0.0,
+    "confidence_ext": 0.25,
+    "news_count": 6,
+    "has_text": true,
+    "weight_sum": 0.2642772774271337
+  },
+  "kit": {
+    "available": false,
+    "reason": "No genuine KiT output supplied. Run official KiT inference and pass its exported arrays via --kit-npz.",
+    "path_count": 0,
+    "mu_ret": null,
+    "sigma_vol": null,
+    "p_up_kit": null,
+    "q05": null,
+    "q25": null,
+    "q75": null,
+    "q95": null
+  },
+  "csi": {
+    "available": false,
+    "reason": "KiT path statistics are unavailable",
+    "csi": null,
+    "z_in": null,
+    "z_ext": null,
+    "z": null,
+    "parameters": {
+      "alpha1": 1.0,
+      "alpha2": 2.0,
+      "beta": 0.8,
+      "gamma": 0.3
+    }
+  },
+  "consistency": {
+    "available": false,
+    "reason": "Both KiT and aligned text signals are required"
+  },
+  "event_graph": {
+    "node_count": 12,
+    "edge_count": 6,
+    "available": true,
+    "interpretation": "time-aligned evidence association, not causal inference"
+  },
+  "fusion": {
+    "available": false,
+    "reason": "No validated timestamp-ordered labeled dataset supplied"
+  }
+}

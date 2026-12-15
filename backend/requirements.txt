@@ -8,3 +8,6 @@ beautifulsoup4>=4.12,<5
 apscheduler>=3.10,<4.0
 akshare>=1.16,<2.0
 requests>=2.31,<3.0
+numpy>=1.26,<3.0
+pandas>=2.2,<3.0
+scikit-learn>=1.5,<2.0

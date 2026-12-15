@@ -128,6 +128,18 @@ BOCHA_API_KEY=sk-xxxxxxxx
 
 调度状态可通过 `GET /api/v1/intel/scheduler` 查询。
 
+## Report 5 多模态个股研判
+
+后端目录新增 `multimodal_stock_step3/` 分析模块和一键入口。运行前安装后端依赖，在 `backend` 目录执行：
+
+```powershell
+python run_analysis.py --code 300750.SZ --timescale 1d --anchor "2026-12-15 15:00"
+```
+
+默认读取 `backend/data/stock_intel.db`，只按新闻原始 `published_at` 对齐决策时点，不使用抓取时间。产物写入 `backend/multimodal_stock_step3/outputs/`，包括 `analysis.md`、`aligned_evidence.json`、`kit_stats.json`、`metrics.json` 和 `event_graph.html`。传入 `--kit-npz` 可计算真实 KiT 推理输出统计，NPZ 必须包含二维数组 `log_rets` 与 `cum_close_paths`。传入 `--labeled-csv` 可对有监督标签的时间序列样本做固定时间切分评估，标签列为 `target`。
+
+当前文本提取器是低置信度弱词典基线，不等同于微调 BERT。缺少 KiT 推理产物或标注集时，报告会将相应统计标记为不可用，不生成伪预测值。CSI 是未校准情绪指数，不是上涨概率。时间边界自测可单独运行 `python -c "from multimodal_stock_step3.aligner import alignment_self_test; print(alignment_self_test())"`。
+
 ## API 接口
 
 API 前缀为 `/api/v1`。完整 JSON 示例见 [Docs/api-contract.md](Docs/api-contract.md)。

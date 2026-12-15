@@ -1,0 +1,175 @@
+{
+  "symbol": "300750.SZ",
+  "scale": "1d",
+  "anchor": "2026-12-15 15:00",
+  "news": [
+    {
+      "id": 1892,
+      "event_type": "OTHER",
+      "direction": "NEUTRAL",
+      "sentiment_score": 0.0,
+      "impact_weight": 0.35,
+      "confidence": 0.25,
+      "horizon": "short_to_mid",
+      "evidence_span": "2026.12.7A股分析（如何确定交易策略，在于自己的取舍2）",
+      "method": "weak_lexicon_baseline",
+      "source": "eastmoney_guba",
+      "title": "2026.12.7A股分析（如何确定交易策略，在于自己的取舍2）",
+      "url": "https://guba.eastmoney.com/news,300750,1806745430.html",
+      "published_at": "2026-12-07 20:00",
+      "positive_terms": [],
+      "negative_terms": [],
+      "pub_time": "2026-12-07T20:00:00+08:00",
+      "age_hours": 187.0,
+      "age_weight": 0.1541236618151314
+    },
+    {
+      "id": 3694,
+      "event_type": "CAPACITY_ORDER",
+      "direction": "NEUTRAL",
+      "sentiment_score": 0.0,
+      "impact_weight": 0.55,
+      "confidence": 0.25,
+      "horizon": "short_to_mid",
+      "evidence_span": "一、控股股东捐赠情况概述 2026 年 12 月 11 日，宁德时代新能源科技股份有限公司接到控股股东厦门 瑞庭投资有限公司通知，其与上海交通大学教育发展基金会签订了《上海交通大 学“曾毓群教育基金”捐赠协议书》，厦门瑞庭拟向基金会无偿捐赠其持有的宁 德时代 150 万股 A 股无限售流通股",
+      "method": "weak_lexicon_baseline",
+      "source": "eastmoney_announcement",
+      "title": "宁德时代:关于控股股东无偿捐赠部分公司股份的公告",
+      "url": "https://data.eastmoney.com/notices/detail/300750/AN202612111832636061.html",
+      "published_at": "2026-12-11 20:26",
+      "positive_terms": [
+        "签订"
+      ],
+      "negative_terms": [
+        "风险"
+      ],
+      "pub_time": "2026-12-11T20:26:00+08:00",
+      "age_hours": 90.56666666666666,
+      "age_weight": 0.4042722803911728
+    },
+    {
+      "id": 3716,
+      "event_type": "OTHER",
+      "direction": "NEUTRAL",
+      "sentiment_score": 0.0,
+      "impact_weight": 0.55,
+      "confidence": 0.25,
+      "horizon": "short_to_mid",
+      "evidence_span": "这种调整有外部因素，中国新能源车增长明显回落",
+      "method": "weak_lexicon_baseline",
+      "source": "eastmoney_guba",
+      "title": "宁德时代的战略困境",
+      "url": "https://guba.eastmoney.com/news,300750,1809035056.html",
+      "published_at": "2026-12-12 10:19",
+      "positive_terms": [
+        "增长"
+      ],
+      "negative_terms": [
+        "下降"
+      ],
+      "pub_time": "2026-12-12T10:19:00+08:00",
+      "age_hours": 76.68333333333334,
+      "age_weight": 0.46448160030936814
+    },
+    {
+      "id": 3717,
+      "event_type": "OTHER",
+      "direction": "NEUTRAL",
+      "sentiment_score": 0.0,
+      "impact_weight": 0.35,
+      "confidence": 0.25,
+      "horizon": "short_to_mid",
+      "evidence_span": "话说4680电池",
+      "method": "weak_lexicon_baseline",
+      "source": "eastmoney_guba",
+      "title": "话说4680电池",
+      "url": "https://guba.eastmoney.com/news,300750,1807887518.html",
+      "published_at": "2026-12-10 08:02",
+      "positive_terms": [],
+      "negative_terms": [],
+      "pub_time": "2026-12-10T08:02:00+08:00",
+      "age_hours": 126.96666666666667,
+      "age_weight": 0.280925247922463
+    },
+    {
+      "id": 3720,
+      "event_type": "OTHER",
+      "direction": "NEUTRAL",
+      "sentiment_score": 0.0,
+      "impact_weight": 0.35,
+      "confidence": 0.25,
+      "horizon": "short_to_mid",
+      "evidence_span": "DeepSeek ，明年上市！",
+      "method": "weak_lexicon_baseline",
+      "source": "eastmoney_guba",
+      "title": "DeepSeek ，明年上市！",
+      "url": "https://guba.eastmoney.com/news,300750,1808960604.html",
+      "published_at": "2026-12-11 18:41",
+      "positive_terms": [],
+      "negative_terms": [],
+      "pub_time": "2026-12-11T18:41:00+08:00",
+      "age_hours": 92.31666666666666,
+      "age_weight": 0.39725906014380324
+    },
+    {
+      "id": 5539,
+      "event_type": "OTHER",
+      "direction": "BULLISH",
+      "sentiment_score": 1.0,
+      "impact_weight": 0.44999999999999996,
+      "confidence": 0.25,
+      "horizon": "short_to_mid",
+      "evidence_span": "看蔚来销量逐步增长，换电就是因素之...",
+      "method": "weak_lexicon_baseline",
+      "source": "eastmoney_guba",
+      "title": "完全不同的商业底层——闪充与换电",
+      "url": "https://guba.eastmoney.com/news,300750,1809107949.html",
+      "published_at": "2026-12-13 18:22",
+      "positive_terms": [
+        "增长"
+      ],
+      "negative_terms": [],
+      "pub_time": "2026-12-13T18:22:00+08:00",
+      "age_hours": 44.63333333333333,
+      "age_weight": 0.6399704130327736
+    }
+  ],
+  "text_aggregate": {
+    "s_ext": 0.27242853478403145,
+    "disagreement": 0.0,
+    "confidence_ext": 0.25,
+    "news_count": 6,
+    "has_text": true,
+    "weight_sum": 0.2642772774271337
+  },
+  "kit_stats": {
+    "available": false,
+    "reason": "No genuine KiT output supplied. Run official KiT inference and pass its exported arrays via --kit-npz.",
+    "path_count": 0,
+    "mu_ret": null,
+    "sigma_vol": null,
+    "p_up_kit": null,
+    "q05": null,
+    "q25": null,
+    "q75": null,
+    "q95": null
+  },
+  "csi": {
+    "available": false,
+    "reason": "KiT path statistics are unavailable",
+    "csi": null,
+    "z_in": null,
+    "z_ext": null,
+    "z": null,
+    "parameters": {
+      "alpha1": 1.0,
+      "alpha2": 2.0,
+      "beta": 0.8,
+      "gamma": 0.3
+    }
+  },
+  "consistency": {
+    "available": false,
+    "reason": "Both KiT and aligned text signals are required"
+  }
+}
