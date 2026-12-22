@@ -206,12 +206,9 @@ def run(args) -> Dict:
         if args.signal_version == "factorized_v1":
             scale_gate = float(sig.groups.get("g_scale", 0.0))
         elif args.signal_version == "v2+scale":
-            # Conditional scale tied to the same attention surprise / disagreement
-            # features; calibrated floor addresses KiT's 0.75 90%-coverage.
-            n_n = max(float(q.get("n_news", 1.0)), 0.0) if q else 1.0
-            h_n = max(float(q.get("hist_n", 1.0)), 0.0) if q else 1.0
-            surprise = max(math.log1p(n_n) - math.log1p(h_n), 0.0)
-            dis = float(np.clip(q.get("disagreement", 0.0), 0.0, 1.0)) if q else 0.0
+            # 与 v2 完全相同的 U，只额外对路径集合做条件离散度缩放：
+            # I_ext 即 v2 的 risk 标量（0.35·attention_surprise⁺ + 0.25·log1p(n_eff)/2
+            # + 0.40·disagreement，乘时效衰减），0.20 是校正 KiT 欠离散的基础展宽。
             scale_gate = 0.20 + 0.80 * sig.I_ext if q else 0.0
         else:
             scale_gate = 0.0
