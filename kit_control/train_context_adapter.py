@@ -282,9 +282,11 @@ def main() -> None:
     ap.add_argument("--data-root", type=Path, default=DATA_DIR)
     ap.add_argument("--out", type=Path, default=ADAPTER_CKPT)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    ap.add_argument("--train-start", default="2025-01-01")
-    ap.add_argument("--train-end", default="2025-12-31")
-    ap.add_argument("--val-start", default="2025-10-01", help="anchors on/after this date are held out")
+    ap.add_argument("--train-start", default="2024-01-01")
+    ap.add_argument("--train-end", default="2025-09-30",
+                    help="strictly before --val-start (no train/val overlap)")
+    ap.add_argument("--val-start", default="2025-10-01",
+                    help="anchors on/after this date are held out for early stopping")
     ap.add_argument("--context-dir", type=Path, default=CONTEXT_DIR)
     ap.add_argument("--max-instruments", type=int, default=0, help="0 = all instruments")
     ap.add_argument("--steps", type=int, default=200)
@@ -301,7 +303,10 @@ def main() -> None:
                     help="comma separated subset of macro,industry,policy,sentiment for AdaLN")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--log-every", type=int, default=10)
-    train(ap.parse_args())
+    args = ap.parse_args()
+    if args.val_start and str(args.train_end) >= str(args.val_start):
+        ap.error("--train-end must be strictly earlier than --val-start (strict walk-forward split)")
+    train(args)
 
 
 if __name__ == "__main__":

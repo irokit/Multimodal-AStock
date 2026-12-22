@@ -20,10 +20,11 @@ Protocol
 
 Pass/fail (``--tolerance``)
 --------------------------
-A fold passes when, on the test block:
+A fold passes when, on the test block (``delta_crps = CRPS_ctl - CRPS_base``,
+negative = better):
 
-* the mean paired CRPS improvement is positive and its bootstrap 95% interval
-  excludes 0 (main metric);
+* the bootstrap 95% CI upper bound of ``delta_crps`` is < 0 **and** the
+  control wins on > 50% of anchors (main metric);
 * 90% interval coverage is at least ``min_coverage - tol`` below nominal;
 * the RMSE regression is within ``max_rmse_regression``.
 
@@ -303,11 +304,18 @@ def _subset_stats(df: pd.DataFrame, seed: int) -> Dict:
 
 
 def fold_pass(res: Dict, tol: Dict) -> bool:
+    """A fold passes only if improvement is significant AND wins on >50% anchors.
+
+    ``delta_crps = CRPS_ctl - CRPS_base`` (negative = better): require the
+    block-bootstrap 95% CI upper bound < 0 and win_rate > 0.50 so that
+    significance cannot come from a handful of outlier anchors.
+    """
     d = res["delta_crps"]
-    main_ok = d["mean"] > 0 and d["lo"] > 0
+    main_ok = d["hi"] < 0.0
+    win_ok = res["win_rate"] > 0.50
     cov_ok = res["coverage_ctl"] >= tol["nominal_coverage"] - tol["min_coverage_margin"]
     rmse_ok = (res["rmse_ctl"] - res["rmse_base"]) <= tol["max_rmse_regression"]
-    return bool(main_ok and cov_ok and rmse_ok)
+    return bool(main_ok and win_ok and cov_ok and rmse_ok)
 
 
 # ------------------------------------------------------------------ driver
@@ -327,7 +335,7 @@ def main() -> None:
     ap.add_argument("--codes-per-day", type=int, default=2,
                     help="instruments sampled on each selected day")
     ap.add_argument("--max-instruments", type=int, default=40)
-    ap.add_argument("--paths", type=int, default=16)
+    ap.add_argument("--paths", type=int, default=32)
     ap.add_argument("--steps-sample", type=int, default=12)
     ap.add_argument("--chunk", type=int, default=8)
     ap.add_argument("--lambda-eval", type=float, default=0.2)

@@ -48,6 +48,7 @@ from kit_control.model.context_adapter import ContextAdapter, ContextSpec  # noq
 from kit_control.model.context_control import ContextControl  # noqa: E402
 from kit_control.context_sampler import guided_euler_sample  # noqa: E402
 from kit_control.model.control_signal import (StockSentiment,  # noqa: E402
+                                             build_factorized_control_signal,
                                              build_risk_control_signal,
                                              cf_weights)
 from kit_control.model.event_control import EventControl, PerBarEventEmbedding  # noqa: E402
@@ -135,6 +136,29 @@ def run(args) -> Dict:
         print("[event] zero-initialised embedding", flush=True)
     emb.to(device).eval()
 
+    # day-first anchor sampling: index every valid (code, bar) pair by its
+    # trading day, so the day-block bootstrap has independent day blocks.
+    candidates: Dict[str, List[Tuple[str, int]]] = {}
+    frames: Dict[str, pd.DataFrame] = {}
+    for code in instruments:
+        path = args.data_root / "ashare" / "1d" / f"{code}.parquet"
+        if not path.exists():
+            continue
+        df = pd.read_parquet(path)
+        ts = pd.DatetimeIndex(df["datetime"])
+        valid = [i for i in np.flatnonzero((ts >= pd.Timestamp(fold.test[0]))
+                                           & (ts <= pd.Timestamp(fold.test[1])))
+                 if assign_split(ts[i].strftime("%Y-%m-%d"), Lh, fold, cal) == "test"]
+        if not valid:
+            continue
+        frames[code] = df
+        for i in valid:
+            candidates.setdefault(ts[i].strftime("%Y-%m-%d"), []).append((code, int(i)))
+    if not candidates:
+        raise SystemExit("no valid test anchors in this fold")
+    rng = np.random.default_rng(args.seed)
+    days = sorted(candidates)
+
     if args.max_days and len(days) > args.max_days:
         days = [days[i] for i in sorted(set(np.linspace(0, len(days) - 1, args.max_days).astype(int).tolist()))]
     if args.day_offset or args.day_limit:
@@ -163,17 +187,40 @@ def run(args) -> Dict:
         age = torch.from_numpy(ctx["age"]).float().to(device).unsqueeze(0)
         qual = torch.from_numpy(ctx["quality"]).float().to(device).unsqueeze(0)
         q = sent.query(code, anchor + pd.Timedelta(hours=15))
-        sig = build_risk_control_signal(q, Lh=Lh, half_life_bars=args.ctrl_half_life_bars)
         # CFG 用历史 5 日真实收益作为趋势对齐项（与 PPT trend_align 定义一致）
         h = pd.DatetimeIndex(df["datetime"])
         pos = int(np.searchsorted(h, anchor))
-        hist_ret = float(np.log(df["close"].iloc[pos] / df["close"].iloc[pos - 5])) if pos >= 5 else float(sig.S_ext)
+        hist_ret = float(np.log(df["close"].iloc[pos] / df["close"].iloc[pos - 5])) if pos >= 5 else 0.0
+        q_dir = dict(q) if q else {}
+        q_dir["trend_5d"] = float(np.clip(hist_ret / 0.10, -1.0, 1.0))
+        if args.signal_version == "factorized_v1":
+            sig = build_factorized_control_signal(q_dir, Lh=Lh,
+                                                  half_life_bars=args.ctrl_half_life_bars)
+        elif args.signal_version == "v2+scale":
+            # v2 direction/shadow U plus a conditional dispersion multiplier
+            sig = build_risk_control_signal(q, Lh=Lh,
+                                            half_life_bars=args.ctrl_half_life_bars)
+        else:
+            sig = build_risk_control_signal(q, Lh=Lh,
+                                            half_life_bars=args.ctrl_half_life_bars)
+        if args.signal_version == "factorized_v1":
+            scale_gate = float(sig.groups.get("g_scale", 0.0))
+        elif args.signal_version == "v2+scale":
+            # Conditional scale tied to the same attention surprise / disagreement
+            # features; calibrated floor addresses KiT's 0.75 90%-coverage.
+            n_n = max(float(q.get("n_news", 1.0)), 0.0) if q else 1.0
+            h_n = max(float(q.get("hist_n", 1.0)), 0.0) if q else 1.0
+            surprise = max(math.log1p(n_n) - math.log1p(h_n), 0.0)
+            dis = float(np.clip(q.get("disagreement", 0.0), 0.0, 1.0)) if q else 0.0
+            scale_gate = 0.20 + 0.80 * sig.I_ext if q else 0.0
+        else:
+            scale_gate = 0.0
         ws = (1.0, 1.0) if args.no_cfg else _cfg_from_signal(sig, hist_ret)
         w_id, w_hist = ws
         U = torch.from_numpy(sig.U).float().to(device)
         # Per-bar control gate: suppress noise on anchors without credible text.
         event_scale = torch.tensor(1.0 if U.abs().max() > 0 else 0.0, device=device)
-        def scale_gate(_U, s=event_scale):
+        def event_gate(_U, s=event_scale):
             return s
 
         # 同一噪声种子：baseline / B / CFG / ODE / full 严格配对
@@ -182,15 +229,17 @@ def run(args) -> Dict:
         need_A = (not args.only_arms or "A" in args.only_arms or "A+B+CFG+ODE" in args.only_arms)
         ctl = EventControl(model, emb).attach()
         actl = ContextControl(model, adapter, lambda_ctx=args.lambda_ctx).attach() if (adapter and need_A) else None
-        def sample(cfg_w: float = 1.0, hist_cfg_w: float = 1.0):
+        def sample(cfg_w: float = 1.0, hist_cfg_w: float = 1.0, use_scale: bool = True):
             g = torch.Generator().manual_seed(seed)
-            return flow_sample(model, win["x_ctx"].to(device), cond, Lh=Lh,
-                               steps=args.steps_sample, n_paths=args.paths,
-                               cfg_w=cfg_w, hist_cfg_w=hist_cfg_w,
-                               generator=g, device=device,
-                               chunk_size=args.chunk, precision=args.precision)
+            return guided_euler_sample(model, win["x_ctx"].to(device), cond, Lh=Lh,
+                                       ctrl_lambda=0.0,
+                                       cfg_w=cfg_w, hist_cfg_w=hist_cfg_w,
+                                       steps=args.steps_sample, n_paths=args.paths,
+                                       generator=g, device=device,
+                                       chunk_size=args.chunk, precision=args.precision,
+                                       scale_gate=scale_gate if use_scale else 0.0)[0]
 
-        def sample_ode(cfg_w: float = 1.0, hist_cfg_w: float = 1.0):
+        def sample_ode(cfg_w: float = 1.0, hist_cfg_w: float = 1.0, use_scale: bool = True):
             g = torch.Generator().manual_seed(seed)
             return guided_euler_sample(model, win["x_ctx"].to(device), cond, Lh=Lh,
                                        U_tgt=U,
@@ -198,7 +247,8 @@ def run(args) -> Dict:
                                        cfg_w=cfg_w, hist_cfg_w=hist_cfg_w,
                                        steps=args.steps_sample, n_paths=args.paths,
                                        generator=g, device=device,
-                                       chunk_size=args.chunk, precision=args.precision)
+                                       chunk_size=args.chunk, precision=args.precision,
+                                       scale_gate=scale_gate if use_scale else 0.0)[0]
 
         with torch.no_grad():
             # baseline: no control at all
@@ -206,15 +256,15 @@ def run(args) -> Dict:
             # A only: window-level AdaLN delta on target tokens (macro/industry/policy)
             if actl is not None and (not args.only_arms or "A" in args.only_arms):
                 actl.set_context(feats, mask, age, qual)
-                arm_paths["A"] = terminal_log_returns(sample(), win, stats, cfg)
+                arm_paths["A"] = terminal_log_returns(sample(use_scale=False), win, stats, cfg)
                 actl.clear_context()
             # CFG only
             if not args.only_arms or "CFG" in args.only_arms:
-                arm_paths["CFG"] = terminal_log_returns(sample(1.0, w_hist), win, stats, cfg)
+                arm_paths["CFG"] = terminal_log_returns(sample(1.0, w_hist, False), win, stats, cfg)
             # B only, plus diagnostic gate / sign / uncertainty-only variants.
             # 所有变体使用同一 U、同一噪声种子，只有注入方式不同。
             if not args.only_arms or "B" in args.only_arms:
-                ctl.set_gate(scale_gate)
+                ctl.set_gate(event_gate)
                 ctl.set_control(U)
                 arm_paths["B"] = terminal_log_returns(sample(), win, stats, cfg)
                 ctl.clear()
@@ -223,16 +273,16 @@ def run(args) -> Dict:
                 arm_paths["ODE"] = terminal_log_returns(sample_ode(), win, stats, cfg)
             # full without A: B + CFG + ODE
             if not args.only_arms or "B+CFG+ODE" in args.only_arms:
-                ctl.set_gate(scale_gate)
+                ctl.set_gate(event_gate)
                 ctl.set_control(U)
-                arm_paths["B+CFG+ODE"] = terminal_log_returns(sample_ode(1.0, w_hist), win, stats, cfg)
+                arm_paths["B+CFG+ODE"] = terminal_log_returns(sample_ode(1.0, w_hist, False), win, stats, cfg)
                 ctl.clear()
             # full: A + B + CFG + ODE
             if actl is not None and (not args.only_arms or "A+B+CFG+ODE" in args.only_arms):
                 actl.set_context(feats, mask, age, qual)
-                ctl.set_gate(scale_gate)
+                ctl.set_gate(event_gate)
                 ctl.set_control(U)
-                arm_paths["A+B+CFG+ODE"] = terminal_log_returns(sample_ode(1.0, w_hist), win, stats, cfg)
+                arm_paths["A+B+CFG+ODE"] = terminal_log_returns(sample_ode(1.0, w_hist, False), win, stats, cfg)
                 ctl.clear()
                 actl.clear_context()
         ctl.detach()
@@ -268,10 +318,13 @@ def run(args) -> Dict:
     for arm in ARMS:
         if f"crps_{arm}" not in df.columns:
             continue
-        d = (df["crps_baseline"] - df[f"crps_{arm}"]).to_numpy()
+        # ΔCRPS = CRPS_arm - CRPS_base：负值表示受控臂更优（与 rolling_eval 的
+        # d_crps = base - ctl 符号相反，rolling_eval 中正=更优）。
+        d = (df[f"crps_{arm}"] - df["crps_baseline"]).to_numpy()
         summary[arm] = {
             "n": int(len(df)), "n_days": int(df["anchor"].nunique()),
             "delta_crps": block_bootstrap_ci(d, df["anchor"].to_numpy(), seed=args.seed),
+            "win_rate": float((d < 0).mean()),
             "pup_base": float(df["pup_baseline"].mean()),
             "pup_arm": float(df[f"pup_{arm}"].mean()),
             "width_base": float(df["width_baseline"].mean()),
@@ -329,7 +382,7 @@ def main() -> None:
     ap.add_argument("--day-limit", type=int, default=0,
                     help="only run this many selected trading days (0 means all)")
     ap.add_argument("--codes-per-day", type=int, default=1)
-    ap.add_argument("--paths", type=int, default=12)
+    ap.add_argument("--paths", type=int, default=32)
     ap.add_argument("--steps-sample", type=int, default=12)
     ap.add_argument("--chunk", type=int, default=8)
     ap.add_argument("--precision", default="bf16", choices=("fp32", "bf16", "fp16"))
@@ -340,8 +393,15 @@ def main() -> None:
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--only-arms", default=None,
                     help="comma separated subset of A,B,CFG,ODE,B+CFG+ODE,A+B+CFG+ODE")
+    ap.add_argument("--factorized", action="store_true",
+                    help="alias for --signal-version factorized_v1")
+    ap.add_argument("--signal-version", default="v2",
+                    choices=("v2", "v2+scale", "factorized_v1"),
+                    help="v2 = handcrafted U[20,5]; factorized_v1 = small direction U + conditional scale gate")
     ap.add_argument("--no-cfg", action="store_true", help="force w_id=w_hist=1 (debug)")
     args = ap.parse_args()
+    if args.factorized:
+        args.signal_version = "factorized_v1"
     if args.only_arms:
         args.only_arms = {a.strip() for a in args.only_arms.split(",") if a.strip()}
     vals = [float(x) for x in str(args.ctrl_lambda).split(",") if x.strip()]

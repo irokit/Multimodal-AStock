@@ -515,7 +515,8 @@ def main() -> None:
                          "because the diagnostic shows announcement-heavy S has no return IC")
     ap.add_argument("--out", type=Path, default=RUNTIME / "event_embedding.pt")
     ap.add_argument("--train-start", default="2017-01-01")
-    ap.add_argument("--train-end", default="2025-12-31")
+    ap.add_argument("--train-end", default="2021-12-31",
+                    help="strict walk-forward: must end before the earliest evaluation fold test window")
     ap.add_argument("--signal-version", choices=("v1", "v2"), default="v2",
                     help="v1 = sentiment-direction drive; v2 = PIT attention/disagreement risk control")
     ap.add_argument("--min-text-year", type=int, default=0,

@@ -35,8 +35,20 @@ def guided_euler_sample(
     device: Optional[torch.device] = None,
     chunk_size: int = 8,
     precision: str = "bf16",
+    scale_gate: float = 0.0,
 ) -> torch.Tensor:
-    """Sample [B,K,Lh,F] with optional ODE guidance on the target velocity."""
+    """Sample [B,K,Lh,F] with optional ODE guidance and *scale* conditioning.
+
+    ``scale_gate >= 0`` widens the path ensemble multiplicatively by
+    ``1 + scale_gate`` **around the common ensemble mean**, so that the
+    uncertainty scale changes without shifting the mean or relying on
+    handcrafted unsigned shadow/volume offsets::
+
+        z <- z_mean + (1 + scale_gate) * (z - z_mean)
+
+    Applied on the terminal state after the reverse Euler loop.  With
+    ``scale_gate = 0`` the sampler is bit-identical to ``flow_sample``.
+    """
     from kit_v1.infer.sampler import _autocast
 
     if device is None:
@@ -70,7 +82,11 @@ def guided_euler_sample(
 
     hist_branch_idx = 1 + int(use_id_cfg)
     gen_device = generator.device if generator is not None else torch.device("cpu")
-    z = torch.randn(BK, Lh, F, generator=generator, device=gen_device,
+    # Generate noise on CPU with the same seeded generator as flow_sample so
+    # baseline / controlled arms are strictly paired even when CFG branches
+    # require extra forward passes.
+    cpu_gen = torch.Generator(device="cpu").manual_seed(int(generator.initial_seed())) if generator is not None else None
+    z = torch.randn(BK, Lh, F, generator=cpu_gen, device="cpu",
                     dtype=x_ctx_rep.dtype).to(device)
 
     lambda_is_zero = True
@@ -116,4 +132,7 @@ def guided_euler_sample(
         state = GuidanceState(U, ctrl_lambda, t_cur) if U is not None else None
         v = guide_velocity(v_hat, state)
         z = z - dt * v
+    if float(scale_gate) != 0.0:
+        z_mean = z.mean(dim=0, keepdim=True)
+        z = z_mean + (1.0 + float(scale_gate)) * (z - z_mean)
     return z.unsqueeze(0).reshape(1, K, Lh, F)

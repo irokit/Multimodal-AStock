@@ -77,8 +77,9 @@ def test_bootstrap_resamples_whole_days():
     assert ci["lo"] >= -1.0 and ci["hi"] <= 1.0
 
 
-def _res(delta_mean, delta_lo, cov, rmse_delta):
-    return {"delta_crps": {"mean": delta_mean, "lo": delta_lo},
+def _res(delta_mean, delta_hi, cov, rmse_delta, win_rate=0.60):
+    """delta_crps = CRPS_ctl - CRPS_base; negative = better."""
+    return {"delta_crps": {"mean": delta_mean, "hi": delta_hi}, "win_rate": win_rate,
             "coverage_ctl": cov, "rmse_base": 0.10, "rmse_ctl": 0.10 + rmse_delta}
 
 
@@ -86,8 +87,9 @@ TOL = {"nominal_coverage": 0.90, "min_coverage_margin": 0.10, "max_rmse_regressi
 
 
 def test_fold_pass_requires_all_conditions():
-    assert fold_pass(_res(0.002, 0.001, 0.85, 0.0), TOL)
-    assert not fold_pass(_res(0.002, -0.001, 0.85, 0.0), TOL)   # CI includes 0
-    assert not fold_pass(_res(-0.002, -0.003, 0.85, 0.0), TOL)  # worse on average
-    assert not fold_pass(_res(0.002, 0.001, 0.70, 0.0), TOL)    # coverage too low
-    assert not fold_pass(_res(0.002, 0.001, 0.85, 0.02), TOL)   # RMSE regression
+    assert fold_pass(_res(-0.002, -0.001, 0.85, 0.0), TOL)
+    assert not fold_pass(_res(-0.002, 0.001, 0.85, 0.0), TOL)   # CI includes 0
+    assert not fold_pass(_res(0.002, 0.003, 0.85, 0.0), TOL)    # worse on average
+    assert not fold_pass(_res(-0.002, -0.001, 0.85, 0.0, 0.45), TOL)  # wins <50% anchors
+    assert not fold_pass(_res(-0.002, -0.001, 0.70, 0.0), TOL)  # coverage too low
+    assert not fold_pass(_res(-0.002, -0.001, 0.85, 0.02), TOL) # RMSE regression

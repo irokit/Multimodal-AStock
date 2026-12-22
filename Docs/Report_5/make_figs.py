@@ -94,8 +94,8 @@ rows = [
     (r"记忆 $\tau=30$d（全折 866）", "MEM30D_FULL", "#1976d2"),
     (r"自适应 3d$\to$14d（全折 866）", "MEM_ADAPT_LONG_FULL3", "#388e3c"),
 ]
-vals = [(_summary(t)["delta_crps"]["mean"], _summary(t)["delta_crps"]["lo"],
-         _summary(t)["delta_crps"]["hi"]) for _, t, _ in rows]
+vals = [(-_summary(t)["delta_crps"]["mean"], -_summary(t)["delta_crps"]["hi"],
+         -_summary(t)["delta_crps"]["lo"]) for _, t, _ in rows]
 
 fig, ax = plt.subplots(figsize=(9.2, 4.2))
 ypos = np.arange(len(rows))[::-1]
@@ -107,7 +107,7 @@ for y, (lab, tag, col), (m, lo, hi) in zip(ypos, rows, vals):
 ax.axvline(0, color="#455a64", linewidth=1.0, linestyle="--")
 ax.set_yticks(ypos)
 ax.set_yticklabels([r[0] for r in rows], fontproperties=CN, fontsize=9)
-ax.set_xlabel(r"$\Delta\mathrm{CRPS}\times10^3$（基线 $-$ 受控，负值表示改善；按交易日分块 bootstrap 95% CI）",
+ax.set_xlabel(r"$\Delta\mathrm{CRPS}\times10^3$（受控 $-$ 基线，正值表示改善；按交易日分块 bootstrap 95% CI）",
               fontproperties=CN, fontsize=8.8)
 ax.set_xlim(-1.22, 1.00)
 ax.grid(axis="x", alpha=0.22)

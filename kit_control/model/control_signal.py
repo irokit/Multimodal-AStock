@@ -365,6 +365,79 @@ def build_risk_control_signal(
                           "n_eff": n_eff})
 
 
+def build_factorized_control_signal(
+        q: Optional[Dict[str, float]], Lh: int,
+        half_life_bars: float = 8.0,
+        dir_gain: float = 0.10, scale_gain: float = 1.00,
+        floor_scale: float = 0.20) -> ControlSignal:
+    """Decompose text conditioning into a *direction gate* and a *scale gate*.
+
+    Motivation
+    ----------
+    The v2 ``build_risk_control_signal`` adds the same unsigned shadow/volume
+    displacement to every sampled path.  A constant shift in ``r_up/r_dn/v``
+    moves the *mean* of the distribution but does not widen its ensemble; at
+    the same time KiT's 90% interval coverage is only ~0.75 (under-dispersed),
+    so text control must modulate **uncertainty scale**, not just drift.
+
+    This builder returns an ``ControlSignal`` whose ``U[:, :2]`` carries a
+    small, agreement-gated directional displacement and whose ``decay`` field
+    is replaced by a *per-anchor scale multiplier* encoded in
+    ``groups["scale_gate"]``.  The two gates are strictly PIT functions of the
+    anchor's own text features:
+
+    * ``g_dir``  = agreement between text polarity ``S`` and the 5-day trend
+      (supplied via ``q["trend_5d"]``), attenuated by ``1 - disagreement``;
+      it is near zero when text and price trend disagree.
+    * ``g_scale`` = elevated attention surprise + disagreement + |S|, which
+      are the text signals with stable negative IC on 20-day returns and are
+      proxies for predictive uncertainty.
+
+    The caller applies ``scale_gate`` to the *path ensemble spread* (via a
+    variance/velocity multiplier), while ``U`` injects only the small
+    directional component.  No future information is used.
+    """
+    decay = np.exp(-np.arange(Lh, dtype=np.float64) / max(half_life_bars, 1e-6))
+    if q is None:
+        return ControlSignal(np.zeros((Lh, len(FEATURE_NAMES)), dtype=np.float32),
+                             decay, 0.0, 0.0, 0.0, half_life_bars,
+                             {"sentiment": False, "event": "none",
+                              "signal_version": "factorized_v1",
+                              "g_dir": 0.0, "g_scale": 0.0})
+
+    S = float(np.clip(q.get("S", 0.0), -1.0, 1.0))
+    dis = float(np.clip(q.get("disagreement", 0.0), 0.0, 1.0))
+    n_news = max(float(q.get("n_news", 1.0)), 0.0)
+    hist_n = max(float(q.get("hist_n", 1.0)), 0.0)
+    surprise = max(math.log1p(n_news) - math.log1p(hist_n), 0.0)
+    age = max(float(q.get("age_days", 0.0)), 0.0)
+    freshness = math.exp(-age / 30.0)
+    trend_5d = float(np.clip(q.get("trend_5d", 0.0), -1.0, 1.0))
+    # Directional gate: only agree with the recent price trend, and only when
+    # the text is not internally divisive.
+    agree = 1.0 if trend_5d == 0 else float(np.sign(S) == np.sign(trend_5d))
+    g_dir = float(np.clip(dir_gain * abs(S) * agree * (1.0 - dis) * freshness,
+                          0.0, dir_gain))
+    # Base widening corrects KiT's under-dispersion (90% coverage ~0.75);
+    # text features modulate the *additional* conditional spread.
+    g_scale = float(np.clip(floor_scale + scale_gain * (0.45 * min(surprise, 1.5) / 1.5
+                                                        + 0.35 * dis
+                                                        + 0.20 * abs(S)) * freshness,
+                            0.0, floor_scale + scale_gain))
+
+    U = np.zeros((Lh, len(FEATURE_NAMES)), dtype=np.float64)
+    direction = np.sign(S) * g_dir * decay
+    U[:, 0] = 0.30 * direction * decay
+    U[:, 1] = 0.70 * direction
+    U = np.tanh(U)
+    return ControlSignal(U.astype(np.float32), decay, g_dir, g_scale, dis,
+                         half_life_bars,
+                         {"sentiment": True, "event": "factorized",
+                          "signal_version": "factorized_v1",
+                          "g_dir": g_dir, "g_scale": g_scale,
+                          "attention_surprise": surprise})
+
+
 def load_v3_norm(path: str | Path) -> Dict:
     """Load statistics written by ``kit_control.fit_v3_norm``."""
     with open(path, "r", encoding="utf-8") as fh:

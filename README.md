@@ -31,10 +31,26 @@
   保证 $U=0$ 时与原版 KiT 逐位一致。
 - **CFG / ODE**：$w_{\text{hist}}$ 在顺趋势共识与逆趋势冲击间调节历史条件权重；
   ODE 引导变体为 $v_{\text{guided}}=v_\theta-\lambda\,2t\,U$（默认 B 臂未启用）。
-- 评估与改进结果：完整 Fold 0（866 配对锚点 / 232 交易日）统一 $\tau=7$d 取得
-  $\Delta\text{CRPS}=-0.000194$（95% CI `[-0.000392, -0.000034]`，$p=0.007$），
-  90% 覆盖率 `0.747 → 0.762`，方向命中 `0.7540 → 0.7552`；$\tau=30$d 与自适应 3d→14d 均未超过它。
-  全局校准（GCAL）与早期四折 A/B 未通过，已在实验 5 报告中如实记录。
+- **符号约定与评估门槛**：统一 $\Delta\mathrm{CRPS}=\mathrm{CRPS}_{\mathrm{arm}}-\mathrm{CRPS}_{\mathrm{base}}$
+  （**负值 = 改进**），与 `rolling_eval.py` 的 `delta_crps = CRPS_ctl - CRPS_base` 一致；
+  单折通过要求 bootstrap 95% CI 上界 $<0$、胜率 $>50\%$、90% 覆盖率不低太多且 RMSE 不恶化，
+  至少 2 个独立折通过才建议启用。
+- **P0 可复现文本管线**：`kit_control/build_text_features.py` 从打分语料一键重建
+  短评过滤（5 字）、30/70 公告-评论事件聚合、扩展窗口来源去偏、交易日历双锚点映射与横截面标准化，
+  并通过 `test_pit_future_invariance` 保证纯 PIT。
+- **P2 方向×尺度解耦**：`build_factorized_control_signal` 将小幅度趋势共识方向门 $g_\mathrm{dir}$
+  与条件离散度门 $g_\mathrm{scale}$ 分离；`guided_euler_sample(scale_gate=...)` 围绕集合均值放大/收缩
+  路径离散度而不移动均值，用于修正 KiT 90% 覆盖率仅约 $0.75$ 的欠离散问题。
+- 评估结论（按统一符号重算）：完整 Fold 0（866 配对锚点 / 232 交易日）统一 $\tau=7$d 取得
+  $\Delta\mathrm{CRPS}=+0.000194$（95% CI `[+0.000034, +0.000392]`），即 B 臂反而更差、
+  胜率仅 $42.4\%$（虽然 90% 覆盖率 `0.747 → 0.762`）；该结果不应作为有效增益，
+  早期四折 A/B 与全局校准亦未通过，已在实验 5 报告中如实修订。
+- **跨折最小可行性评估**（32 配对路径，统一符号，见 `kit_runtime/results/P0_P2_evaluation_report.json`）：
+  v2 在 fold0/fold1 的 $\Delta\mathrm{CRPS}$ 分别为 $-0.000060$（CI `[-0.000101,-0.000020]`）
+  与 $-0.000013$（CI `[-0.000083,+0.000097]`）；v2+scale 为 $-0.000055$（CI `[-0.000097,-0.000015]`）
+  与 $-0.000046$（CI `[-0.000109,+0.000040]`）。两个版本都只有 fold0 显著、fold1 不显著，
+  按「$\ge2$ 独立折通过」门槛均 **KEEP BASELINE**；不过 v2+scale 的胜率在两折均超过 $0.68$，
+  且 fold0 的 90% 覆盖率 `0.864 → 0.886` 明显高于 v2 的 `0.727`，是当前最值得继续扩样验证的方向。
 
 ### 3. 看板、数据日历与一键研判
 
@@ -145,17 +161,21 @@ git clone --recurse-submodules https://github.com/irokit/Multimodal-AStock.git
 cd Multimodal-AStock
 pip install -r kit_control/requirements.txt
 bash scripts/fetch_kit_assets.sh             # 从 hf-mirror 下载 KiT 权重与 demo 行情到 kit_runtime/
-python -m pytest kit_control/tests -q        # 41 项单元测试
+python -m pytest kit_control/tests -q        # 46 项单元测试
 ```
 
 常用入口（真实参数见各脚本 `--help`）：
 
 ```bash
-# 从清洗双锚点表生成 τ=7d 指数记忆特征
-python -m kit_control.exponential_memory --tau-days 7.0
+# 从打分语料重建 PIT 清洗双锚点表与 τ=7d 指数记忆特征
+python -m kit_control.build_text_features --memory-out kit_runtime/data/context/sentiment_per_stock_mem7d.parquet
+python -m kit_control.build_text_features --self-test   # PIT 未来不变性断言
 
-# Fold 0 配对消融（仅 baseline 与 B 臂，12 条配对路径）
+# Fold 0 配对消融（默认 32 条配对路径；ΔCRPS < 0 表示改进）
 python -m kit_control.ablation_single_fold --fold 0 --only-arms baseline,B \
+    --sentiment-per-stock kit_runtime/data/context/sentiment_per_stock_mem7d.parquet
+# 方向×尺度解耦 / v2 + 条件离散度混合臂
+python -m kit_control.ablation_single_fold --fold 0 --only-arms baseline,B --factorized \
     --sentiment-per-stock kit_runtime/data/context/sentiment_per_stock_mem7d.parquet
 
 # 训练通道 A 适配器 / 全局校准诊断 / PIT 快照自检
