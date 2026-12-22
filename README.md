@@ -43,8 +43,8 @@
 - 场外信息：公告 / 股吧热帖 / 博查全网搜索统一为 `RawIntelItem`，清洗、去重后写入 SQLite。
 - 控制数据日历（新增）：后端 `backend/app/control_calendar.py` 与前端 `ControlCalendarCard.tsx`，
   按 A/B/C 三阶段展示上下文可用日期、当日明细与单股文本情绪溯源。
-- 一键研判：`backend/run_analysis.py` 输出 `analysis.md`、`aligned_evidence.json`、`kit_stats.json`、
-  `metrics.json`、`event_graph.html`；其中词典基线仅作低置信度演示，真正生产级多模态研判以 `kit_control/` 为准。
+- 综合研判：以 `kit_control/` 的 PIT 文本特征与 KiT 受控生成为准，完整案例见
+  `Docs/Report_5/个股场内外综合分析说明_601888.SH_2023-05-05.{md,tex,pdf}`。
 
 ---
 
@@ -66,9 +66,7 @@
 │   ├── app/stock_intel.py                  # 场外信息清洗、去重与入库
 │   ├── app/search_api.py                   # 博查 Web Search 适配器
 │   ├── app/scheduler.py                    # 定时抓取调度
-│   ├── app/control_calendar.py             # A/B/C 控制数据日历与文本溯源
-│   ├── multimodal_stock_step3/             # 可审计研判包生成
-│   └── run_analysis.py                     # 一键研判入口
+│   └── app/control_calendar.py             # A/B/C 控制数据日历与文本溯源
 ├── kit_control/                            # PIT 对齐 + KiT 内生控制（核心研究代码）
 │   ├── context_sources/                    # 四组上下文取数 + FinBERT / 双锚点映射
 │   ├── model/                              # ContextAdapter / EventControl / 控制表与 CFG
@@ -182,17 +180,11 @@ python -m kit_control.pit_snapshot
 公告评论区采集脚本 `scripts/fetch_announcement_comments.py` 需用户提供自行导出、仅含 `.eastmoney.com` 的
 Netscape `cookies.txt`；不存储账号密码或短信/验证码。
 
-### 3. 可审计一键研判（演示模块）
+### 3. 综合研判案例
 
-在 `backend` 目录执行：
-
-```bash
-python run_analysis.py --code 300750.SZ --timescale 1d --anchor "2026-12-15 15:00"
-```
-
-默认读取 `backend/data/stock_intel.db`，只按原始 `published_at` 做决策时点过滤。可传入 `--kit-npz`
-（需含 `log_rets` / `cum_close_paths`）、`--kit-baseline-npz` 与 `--kit-controlled-npz`（含 `pred_close` / `prev_close`）
-或 `--labeled-csv`；缺失时报告将相应统计标记为不可用，不生成伪预测值。CSI 是未校准情绪指数，不是上涨概率。
+完整个案（含场内指标、场外 FinBERT 与 $\tau=7$d 记忆特征、通道 B 控制表、KiT 路径分位数与多角色证据对辩）
+见 `Docs/Report_5/个股场内外综合分析说明_601888.SH_2023-05-05.{md,tex,pdf}`；
+复现命令见上文 `kit_control.exponential_memory` 与 `ablation_single_fold`。
 
 ---
 
