@@ -54,7 +54,7 @@ class MarketData:
         """Estimate stock-specific money flow from recent five-minute bars."""
         import akshare as ak
 
-        bars = ak.stock_zh_a_minute(symbol=self._sina_symbol(code), period="5", adjust="")
+        bars = ak.stock_zh_a_hist_min_sina(symbol=self._sina_symbol(code), period="5", adjust="")
         if bars.empty:
             raise HTTPException(503, "新浪分钟行情暂不可用")
         recent = bars.tail(48).copy()
@@ -121,13 +121,13 @@ class MarketData:
 
         symbol = self._sina_symbol(code)
         if frequency == "intraday":
-            frame = ak.stock_zh_a_minute(symbol=symbol, period="5", adjust="")
+            frame = ak.stock_zh_a_hist_min_sina(symbol=symbol, period="5", adjust="")
             frame = frame.tail(240).copy()
             date_column = "day"
         else:
             cutoff = (pd.Timestamp(date.today()) - pd.DateOffset(months={"1M": 1, "3M": 3, "1Y": 12}[period])).date()
             start = (cutoff - timedelta(days=50)).strftime("%Y%m%d")
-            frame = ak.stock_zh_a_daily(symbol=symbol, start_date=start, end_date=date.today().strftime("%Y%m%d"), adjust="")
+            frame = ak.stock_zh_a_hist_sina(symbol=symbol, period="daily", start_date=start, end_date=date.today().strftime("%Y%m%d"), adjust="")
             date_column = "date"
         if frame.empty:
             raise ValueError("新浪行情源未返回数据")

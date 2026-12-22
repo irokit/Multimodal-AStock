@@ -22,3 +22,21 @@ Thumbs.db
 *.fdb_latexmk
 *.synctex.gz
 *.xdv
+
+# KiT source is a git submodule; its weights/data are downloaded, not tracked
+third_party/KiT/
+kit_runtime/ckpt/
+kit_runtime/results/
+kit_runtime/context_adapter.pt
+kit_runtime/**/*.parquet.bak
+kit_runtime/models/
+
+# Eastmoney login state / scraped browser profiles are local secrets
+kit_runtime/secrets/
+*.cookies.txt
+storage_state.json
+
+# Generated / downloaded runtime data (regenerate with kit_control scripts)
+kit_runtime/data/
+kit_runtime/summary.json
+kit_runtime/*.pt

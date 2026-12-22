@@ -214,3 +214,90 @@ kbd { font-size: 11px; }
   .intel-search input { flex-basis: 45%; }
   .intel-sort-wrap { margin-left: 0; }
 }
+
+/* ---- KiT 内生控制数据日历卡片 ---- */
+.calendar-card { margin-top: 34px; padding: 22px 0 8px; border-top: 1px solid var(--border-hairline); }
+.calendar-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.calendar-header h2 { margin: 0; color: var(--text-primary); font-size: 19px; font-weight: 550; }
+.calendar-header p { margin: 5px 0 0; color: var(--text-tertiary); font-size: 12px; }
+.calendar-updated { color: var(--text-tertiary); font: 10px "IBM Plex Mono", Consolas, monospace; }
+.calendar-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.calendar-tabs button { padding: 7px 11px; border: 1px solid var(--border-hairline); background: transparent; color: var(--text-secondary); font-size: 11px; cursor: pointer; }
+.calendar-tabs button.current { border-color: var(--accent-blue); color: var(--accent-blue); background: color-mix(in srgb, var(--accent-blue) 8%, transparent); }
+.calendar-toolbar { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+.calendar-toolbar label { color: var(--text-tertiary); font-size: 11px; }
+.calendar-toolbar select { margin-left: 5px; padding: 5px 8px; border: 1px solid var(--border-hairline); background: var(--bg-surface); color: var(--text-primary); font-size: 11px; }
+.calendar-month-total { color: var(--text-secondary); font-size: 11px; }
+.calendar-legend { display: flex; align-items: center; gap: 4px; margin-left: auto; color: var(--text-tertiary); font-size: 10px; }
+.calendar-legend i { width: 11px; height: 11px; border-radius: 2px; background: color-mix(in srgb, var(--accent-blue) 18%, var(--bg-surface)); }
+.calendar-legend i.legend-2 { background: color-mix(in srgb, var(--accent-blue) 38%, var(--bg-surface)); }
+.calendar-legend i.legend-3 { background: color-mix(in srgb, var(--accent-blue) 62%, var(--bg-surface)); }
+.calendar-legend i.legend-4 { background: var(--accent-blue); }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.calendar-grid.weekday-row { margin-bottom: 6px; color: var(--text-tertiary); font-size: 10px; text-align: center; }
+.calendar-day { position: relative; aspect-ratio: 1.35; min-height: 58px; padding: 7px; border: 1px solid var(--border-hairline); background: var(--bg-surface); color: var(--text-secondary); font-size: 14px; text-align: left; cursor: pointer; }
+.calendar-day em { position: absolute; right: 6px; bottom: 5px; color: var(--text-tertiary); font: normal 12px "IBM Plex Mono", Consolas, monospace; }
+.calendar-day.empty { opacity: .42; }
+.calendar-day.level-1 { background: color-mix(in srgb, var(--accent-blue) 14%, var(--bg-surface)); }
+.calendar-day.level-2 { background: color-mix(in srgb, var(--accent-blue) 30%, var(--bg-surface)); }
+.calendar-day.level-3 { background: color-mix(in srgb, var(--accent-blue) 52%, var(--bg-surface)); color: white; }
+.calendar-day.level-4 { background: var(--accent-blue); color: white; }
+.calendar-day.level-3 em, .calendar-day.level-4 em { color: rgba(255,255,255,.8); }
+.calendar-day.selected { outline: 2px solid var(--accent-blue); outline-offset: 1px; }
+.calendar-footer { display: flex; flex-wrap: wrap; gap: 12px; min-height: 28px; margin-top: 11px; color: var(--text-tertiary); font-size: 11px; }
+.calendar-footer b { color: var(--text-secondary); font-weight: 500; }
+.calendar-error { color: var(--down-color, #F23645); }
+@media (max-width: 720px) {
+  .calendar-header, .calendar-toolbar { align-items: flex-start; flex-direction: column; }
+  .calendar-legend { margin-left: 0; }
+  .calendar-day { min-height: 48px; padding: 5px; }
+}
+
+/* 日历单元与当日明细弹层 */
+.calendar-day-number { font-size: 15px; font-weight: 600; line-height: 1.1; }
+.calendar-day-count { font-weight: 600; }
+.calendar-grid.weekday-row { font-size: 12px; }
+.calendar-modal-backdrop { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(8, 12, 20, .62); }
+.calendar-modal { display: flex; width: min(980px, 100%); max-height: min(80vh, 760px); flex-direction: column; overflow: hidden; border: 1px solid var(--border-hairline); background: var(--bg-surface); }
+.calendar-modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--border-hairline); }
+.calendar-modal-header h3 { margin: 0; color: var(--text-primary); font-size: 18px; font-weight: 600; }
+.calendar-modal-header p { margin: 5px 0 0; color: var(--text-tertiary); font-size: 12px; }
+.calendar-modal-header button { width: 30px; height: 30px; border: 1px solid var(--border-hairline); background: transparent; color: var(--text-secondary); font-size: 20px; line-height: 1; cursor: pointer; }
+.calendar-modal-body { padding: 16px 20px 22px; overflow: auto; }
+.calendar-modal-placeholder { padding: 24px 0; color: var(--text-tertiary); text-align: center; font-size: 13px; }
+.calendar-detail-group { margin-bottom: 22px; }
+.calendar-detail-group h4 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 9px; color: var(--text-primary); font-size: 14px; font-weight: 600; }
+.calendar-detail-group h4 span { color: var(--text-tertiary); font-size: 11px; font-weight: 400; }
+.calendar-detail-list { display: grid; gap: 7px; }
+.calendar-detail-row { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 9px 11px; border: 1px solid var(--border-hairline); background: var(--bg-canvas); }
+.calendar-detail-row > span { display: flex; min-width: 0; gap: 6px; align-items: baseline; }
+.calendar-detail-row i { color: var(--text-tertiary); font-size: 10px; font-style: normal; white-space: nowrap; }
+.calendar-detail-row b { max-width: 460px; overflow: hidden; color: var(--text-secondary); font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 720px) {
+  .calendar-day { min-height: 48px; padding: 5px; }
+  .calendar-day-number { font-size: 13px; }
+  .calendar-day-count { font-size: 10px; }
+  .calendar-modal-backdrop { padding: 10px; }
+  .calendar-detail-row b { max-width: 280px; }
+}
+
+/* 文本情绪溯源：原文、FinBERT 概率与跳转 */
+.calendar-modal a { color: var(--accent-blue); text-decoration: none; }
+.calendar-modal a:hover { text-decoration: underline; }
+.calendar-trace-button { margin-left: auto; padding: 4px 8px; border: 1px solid var(--accent-blue); background: transparent; color: var(--accent-blue); font-size: 10px; cursor: pointer; }
+.calendar-trace-panel { margin-top: 16px; padding: 14px; border: 1px solid var(--accent-blue); background: color-mix(in srgb, var(--accent-blue) 4%, var(--bg-surface)); }
+.calendar-trace-panel > header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.calendar-trace-panel h4 { margin: 0; color: var(--text-primary); font-size: 14px; }
+.calendar-trace-panel > header button { border: 0; background: transparent; color: var(--text-tertiary); font-size: 11px; cursor: pointer; }
+.calendar-trace-formula { margin: 0 0 10px; color: var(--text-tertiary); font: 10px/1.6 "IBM Plex Mono", Consolas, monospace; }
+.calendar-trace-item { padding: 10px 0; border-top: 1px solid var(--border-hairline); }
+.calendar-trace-meta { display: flex; flex-wrap: wrap; gap: 10px; color: var(--text-tertiary); font: 10px "IBM Plex Mono", Consolas, monospace; }
+.calendar-trace-meta b { color: var(--text-secondary); }
+.calendar-trace-item strong { display: block; margin: 6px 0 4px; color: var(--text-primary); font-size: 12px; font-weight: 550; line-height: 1.5; }
+.calendar-trace-item p { max-height: 170px; margin: 0; overflow: auto; color: var(--text-secondary); font-size: 11px; line-height: 1.7; white-space: pre-wrap; }
+
+/* 点击条目后在当前行下方展开原文 */
+.calendar-detail-item.traceable > .calendar-detail-row { cursor: pointer; }
+.calendar-detail-item.traceable > .calendar-detail-row:hover { border-color: var(--accent-blue); }
+.calendar-row-toggle { margin-left: auto; flex-shrink: 0; color: var(--accent-blue); font-size: 10px; white-space: nowrap; }
+.calendar-inline-trace { margin: 6px 0 8px; padding: 11px 12px; border: 1px solid var(--accent-blue); background: color-mix(in srgb, var(--accent-blue) 4%, var(--bg-surface)); }

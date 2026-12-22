@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
+import requests
 from fastapi import HTTPException
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
@@ -129,7 +130,10 @@ class EastmoneyAnnouncementAdapter:
             raise RuntimeError("东方财富公告接口暂时不可用")
 
         items = []
-        with httpx.Client(headers=self.headers, timeout=15, follow_redirects=True) as client:
+        # PDF 正文用 requests 下载：东财 PDF 站对 httpx 的请求指纹会返回 JS 挑战页
+        # （content-type 仍标 application/pdf），requests 则直接返回真实 PDF。
+        with requests.Session() as client:
+            client.headers.update(self.headers)
             for item in payload.get("data", {}).get("list", []):
                 title = str(item.get("title") or item.get("title_ch") or "").strip()
                 article_code = str(item.get("art_code") or "")
@@ -137,13 +141,13 @@ class EastmoneyAnnouncementAdapter:
                     continue
 
                 try:
-                    pdf_response = client.get(self.pdf_template.format(article_code=article_code))
+                    pdf_response = client.get(self.pdf_template.format(article_code=article_code), timeout=15)
                     pdf_response.raise_for_status()
                     if "application/pdf" not in pdf_response.headers.get("content-type", ""):
                         continue
                     reader = PdfReader(io.BytesIO(pdf_response.content))
                     raw_content = "\n".join(page.extract_text() or "" for page in reader.pages).strip()
-                except (httpx.HTTPError, PdfReadError, ValueError):
+                except (requests.RequestException, PdfReadError, ValueError):
                     continue
                 if not raw_content:
                     continue

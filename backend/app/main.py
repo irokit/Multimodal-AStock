@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.market_data import MarketData
+from app.control_calendar import calendar_endpoint, day_detail_endpoint, text_trace_endpoint
 from app.models import Health, History, Quote, SearchResult, StockIntelFetchRequest, StockIntelList
 from app.stock_intel import fetch_and_store, list_stock_intel
 
@@ -77,6 +78,24 @@ def stock_flow(symbol: str):
 @app.get("/api/v1/market/comparison", tags=["market"])
 def market_comparison():
     return market_data.comparison()
+
+
+@app.get("/api/v1/control-calendar", tags=["market"])
+def control_calendar():
+    """A/B/C 三阶段内生控制数据的按日分布（本地 PIT 快照）。"""
+    return calendar_endpoint()
+
+
+@app.get("/api/v1/control-calendar/{day}", tags=["market"])
+def control_calendar_day(day: str, stage: str = Query(default="all", pattern="^(A|B|C|all)$")):
+    """某个日历日期在指定 A/B/C 阶段下的实际记录明细。"""
+    return day_detail_endpoint(day, stage)
+
+
+@app.get("/api/v1/control-calendar/{day}/text-trace", tags=["market"])
+def control_calendar_text_trace(day: str, stock_code: str = Query(min_length=6, max_length=6), anchor: str | None = Query(default=None), limit: int = Query(default=50, ge=1, le=200)):
+    """查看某个个股情绪 S 背后的原文与 FinBERT 概率。"""
+    return text_trace_endpoint(day, stock_code, anchor, limit)
 
 
 @app.get("/api/v1/intel/scheduler", tags=["A-share intel"])

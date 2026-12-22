@@ -4,6 +4,7 @@ import { api, type IntelKind, type MarketComparison, type MarketFlow, type Perio
 import { useTheme } from './context/ThemeContext'
 import { MainChart } from './components/MainChart'
 import { StockIntelPanel } from './components/StockIntelPanel'
+import { ControlCalendarCard } from './components/ControlCalendarCard'
 
 const initialSymbol = '600519'
 const initialWatchStocks = [
@@ -298,6 +299,7 @@ export default function App() {
           })}{history.length > 0 && !history.some(point => point.abnormal_volume || point.price_limit) && <p>当前周期未检测到异常放量或涨跌停。</p>}</div>
         </article>
       </section>
+      <ControlCalendarCard />
       <section className="intel-major-section"><header className="intel-major-heading"><div><h2>个股资讯</h2></div><p>公告、讨论与全网资讯</p></header><div className="intel-entry-grid">{(['announcement', 'hot_post', 'search'] as IntelKind[]).map(kind => <div className="intel-entry-card" key={kind}><button className="intel-entry-button" onClick={() => setOpenIntel(openIntel === kind ? null : kind)}><span className="intel-entry-copy"><strong>{kind === 'announcement' ? '个股公告' : kind === 'hot_post' ? '股吧热帖' : '全网搜索'}</strong><small>查看相关市场信息</small></span><span className="intel-entry-action">{openIntel === kind ? '收起' : '查看'}</span></button></div>)}</div>{openIntel && <StockIntelPanel kind={openIntel} initialCode={/^\d{6}$/.test(symbol) ? symbol : '600519'} />}</section>
       <footer className="page-footer"><span>StockPulse · A 股行情与技术指标</span><span>数据用于界面展示与研究</span></footer>
     </main>

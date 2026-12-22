@@ -38,6 +38,19 @@ StockPulse 是一个前后端分离的股票与全球市场看板。前端使用
 │   ├── app/stock_intel.py               # 场外信息主流程：清洗、去重与入库
 │   ├── app/search_api.py                # 博查 Web Search 适配器
 │   └── app/scheduler.py                 # 定时抓取调度
+├── kit_control/                         # Report 5：KiT 市场上下文内生控制（本项目自有代码）
+│   ├── paths.py                         # 统一的目录解析（可用环境变量覆盖）
+│   ├── model/context_adapter.py         # 上下文适配器（位置 A：AdaLN）
+│   ├── model/control_signal.py          # 五通道控制表 U[Lh,5] 与 CFG 权重
+│   ├── model/event_control.py           # 位置 B 逐 K 线事件嵌入 / 位置 C 引导速度
+│   ├── context_sampler.py               # 带 ODE 引导的采样器
+│   ├── context_sources/                 # macro / industry / policy / sentiment 取数与 PIT 查询
+│   ├── train_context_adapter.py         # 适配器训练入口
+│   ├── backtest_context.py              # 样本外配对回测
+│   └── tests/                           # 单元测试（21 项）
+├── third_party/KiT/                     # KiT 源码（git submodule，固定提交）
+├── kit_runtime/                         # 权重/行情/上下文/结果（不入库，可一键重建）
+├── scripts/fetch_kit_assets.sh           # 从 HuggingFace 下载权重与 demo 行情
 ├── Docs/api-contract.md                 # API 契约
 └── README.md
 ```
@@ -52,6 +65,17 @@ StockPulse 是一个前后端分离的股票与全球市场看板。前端使用
 在项目根目录打开两个终端，分别运行后端和前端。
 
 ### 后端
+
+Linux / macOS / WSL：
+
+```bash
+cd Multimodal-AStock/backend
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
 
 Windows PowerShell：
 
@@ -68,12 +92,24 @@ python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 ### 前端
 
+Linux / macOS / WSL：
+
 ```bash
+cd Multimodal-AStock/frontend
+npm install
+cp .env.example .env
+npm run dev
+```
+
+Windows PowerShell：
+
+```powershell
 cd Multimodal-AStock\frontend
 npm install
 Copy-Item .env.example .env
 npm run dev
 ```
+
 
 打开 `http://localhost:5173`。Vite 开发代理会将 `/api` 请求转发至 `http://localhost:8000`。
 
@@ -139,6 +175,33 @@ python run_analysis.py --code 300750.SZ --timescale 1d --anchor "2026-12-15 15:0
 默认读取 `backend/data/stock_intel.db`，只按新闻原始 `published_at` 对齐决策时点，不使用抓取时间。产物写入 `backend/multimodal_stock_step3/outputs/`，包括 `analysis.md`、`aligned_evidence.json`、`kit_stats.json`、`metrics.json` 和 `event_graph.html`。传入 `--kit-npz` 可计算真实 KiT 推理输出统计，NPZ 必须包含二维数组 `log_rets` 与 `cum_close_paths`。传入 `--labeled-csv` 可对有监督标签的时间序列样本做固定时间切分评估，标签列为 `target`。
 
 当前文本提取器是低置信度弱词典基线，不等同于微调 BERT。缺少 KiT 推理产物或标注集时，报告会将相应统计标记为不可用，不生成伪预测值。CSI 是未校准情绪指数，不是上涨概率。时间边界自测可单独运行 `python -c "from multimodal_stock_step3.aligner import alignment_self_test; print(alignment_self_test())"`。
+
+### KiT 市场上下文内生控制（`kit_control/`）
+
+KiT 源码以 git submodule 固定在 `third_party/KiT`，本项目自己的适配器、控制通道与取数代码在 `kit_control/`，权重与行情数据在 `kit_runtime/`（不入库）。首次复现：
+
+```bash
+git clone --recurse-submodules https://github.com/irokit/Multimodal-AStock.git
+cd Multimodal-AStock
+pip install -r kit_control/requirements.txt          # torch 2.1、akshare、transformers 等
+bash scripts/fetch_kit_assets.sh                     # 从 hf-mirror 下载 KiT 权重与 demo 行情
+python -m pytest kit_control/tests -q                # 21 项单元测试
+python kit_control/control_smoke.py --paths 4 --steps 8   # 真权重回退等价性检查
+```
+
+所有目录都可用环境变量覆盖，默认值集中在 `kit_control/paths.py`：
+
+| 变量 | 默认值 | 内容 |
+|---|---|---|
+| `KIT_SRC` | `third_party/KiT` | KiT 源码（`import kit_v1` 的来源） |
+| `KIT_RUNTIME` | `kit_runtime` | 运行时根目录 |
+| `KIT_CKPT` | `$KIT_RUNTIME/ckpt` | KiT 权重 |
+| `KIT_DATA` | `$KIT_RUNTIME/data` | 行情与上下文数据 |
+| `KIT_CONTEXT` | `$KIT_DATA/context` | 四组上下文长表 |
+| `KIT_RESULTS` | `$KIT_RUNTIME/results` | 回测与冒烟产物 |
+| `FINBERT_DIR` | `$KIT_RUNTIME/models/finbert-tone-chinese` | 情绪打分模型 |
+
+常用入口：`python -m kit_control.train_context_adapter`（训练适配器）、`python -m kit_control.backtest_context`（样本外配对回测）、`python -m kit_control.context_sources.pit_context`（PIT 查询自检）。
 
 ## API 接口
 

@@ -1,0 +1,298 @@
+% !TeX program = xelatex
+\documentclass[11pt]{article}
+
+\usepackage[a4paper, left=1.9cm, right=1.9cm, top=2.0cm, bottom=2.0cm]{geometry}
+
+\usepackage{ctex}
+\usepackage{amsmath,amsfonts,graphicx,amssymb,bm,amsthm,mathrsfs,mathtools}
+\usepackage{subcaption}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage[framemethod=TikZ]{mdframed}
+\usepackage{fontspec}
+\usepackage{adjustbox}
+\usepackage{fontsize}
+\usepackage{tikz,xcolor}
+\usepackage{multicol}
+\usepackage{multirow,bigstrut,rotating}
+\usepackage{pdfpages}
+\usepackage{listings}
+\usepackage{wrapfig}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{seqsplit}
+\definecolor{dkgreen}{rgb}{0,0.6,0}
+\definecolor{gray}{rgb}{0.5,0.5,0.5}
+\definecolor{mauve}{rgb}{0.58,0,0.82}
+\lstset{
+  frame=tb,
+  aboveskip=2mm,
+  belowskip=2mm,
+  showstringspaces=false,
+  columns=flexible,
+  framerule=1pt,
+  rulecolor=\color{gray!35},
+  backgroundcolor=\color{gray!5},
+  basicstyle={\footnotesize\ttfamily},
+  numbers=none,
+  numberstyle=\tiny\color{gray},
+  keywordstyle=\color{blue},
+  commentstyle=\color{dkgreen},
+  stringstyle=\color{mauve},
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=3,
+  escapeinside={(*@}{@*)},
+}
+
+\lstdefinelanguage{TypeScript}{
+  keywords={const,let,var,function,return,import,export,from,async,await,if,else,new,type,interface,default,true,false,null,undefined},
+  sensitive=true,
+  morecomment=[l]{//},
+  morestring=[b]",
+}
+
+\usepackage[capitalize]{cleveref}
+\Crefname{section}{节}{节}
+\Crefname{table}{表}{表}
+\crefname{table}{表}{表}
+\Crefname{figure}{图}{图}
+\crefname{figure}{图}{图}
+
+\punctstyle{kaiming}
+\renewcommand{\emph}[1]{{\kaishu #1}}
+
+\newcommand{\experiName}{多模态个股研判与生成式轨迹控制}
+\newcommand{\supervisor}{李润楠}
+\newcommand{\name}{贾曲歌}
+\newcommand{\studentNum}{2026111793}
+\newcommand{\class}{111601}
+\newcommand{\dateYear}{2026}
+\newcommand{\dateMonth}{12}
+\newcommand{\dateDay}{22}
+
+\title{}
+\author{}
+\date{}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE \bfseries 《\,多\,模\,态\,机\,器\,学\,习\,》\,实\,践\,报\,告}
+\end{center}
+
+\begin{center}
+    \emph{实践名称}\underline{\makebox[24em][c]{\experiName}}
+    \emph{指导教师}\underline{\makebox[7em][c]{\supervisor}}\\[6pt]
+    \emph{姓名}\underline{\makebox[5em][c]{\name}}
+    \emph{学号}\underline{\makebox[9em][c]{\studentNum}}
+    \emph{实践日期}\underline{\makebox[3em][c]{\dateYear}}\emph{年}%
+    \underline{\makebox[2em][c]{\dateMonth}}\emph{月}%
+    \underline{\makebox[2em][c]{\dateDay}}\emph{日}
+    \emph{成绩评定}\underline{\hspace{4em}}\\[4pt]
+    \rule{\textwidth}{0.2em}
+\end{center}
+
+\begin{center}
+    {\Large \bfseries 第五部分\qquad 文本情报与盘面数据的时序对齐及多模态个股研判}
+\end{center}
+
+\section{引言}
+
+本次实践是前三次实践的汇合点。第二次实践把东方财富公告、公告评论区、股吧帖子、财经新闻与研究报告接入为结构化文本情报，第三次实践接入了 A 股真实日线行情并计算了技术指标，第四次实践完成了量化特征可视化。本次要解决的问题是：如何把这两类模态在\textbf{时间维度上严格对齐}，并输出对个股未来走势的可读综合研判，而不是把文本当作一段与行情无关的附注。
+
+这一点的困难在于 A 股的信息时序。场外文本带有不规则的发布时间戳，而盘面价格只在交易日形成，上午 11:30 与下午 15:00 是两个天然的观察锚点。若直接按自然日归并，下午发布的公告会被错误地用于当天上午的决策；若对每条文本只取最近一次记录，又会丢失多条事件的时间持续性，导致控制信号在锚点之间呈阶跃跳变。因此本文以\textbf{向前点时间（Point-in-Time, PIT）双锚点}与\textbf{指数记忆核}作为对齐骨架，将清洗后的情感极性、文本关注度、观点分歧与市场情绪指数转成逐 K 线的控制表，注入生成式流匹配模型 KiT，输出未来 20 个交易日的概率轨迹、上涨概率、90\% 预测区间与情绪/风险研判。
+
+除了满足「量化提取 + 与同期场内指标结合」的硬性要求外，本次实践在自由发挥部分选择了\textbf{深度学习多模态融合}路线：以 284M 参数的扩散 Transformer（DiT）流匹配模型为骨干，通过 AdaLN 窗口级条件（通道 A）与逐 K 线速度场扰动（通道 B）实现内生控制，并以严格滚动样本外评估检验增益是否真实存在。实验表明，经过来源去偏、事件聚合和指数记忆之后，统一 $\tau=7$ 天的记忆核在完整 Fold 0 的 866 个锚点上取得了统计显著的 CRPS 改善（$\Delta\mathrm{CRPS}=-0.000194$，按交易日分块 bootstrap 95\% 区间 $[-0.000392,-0.000034]$，$p=0.007$），同时 90\% 覆盖率由 $0.747$ 升至 $0.762$、方向命中率由 $0.7540$ 升至 $0.7552$。我们也如实记录了尚未通过检验的部分，避免过度宣称。
+
+\section{方法}
+
+\subsection{总体架构}
+
+系统由四段构成，如\cref{fig:pipeline}所示：（1）场外文本经 FinBERT 打分并按双锚点 PIT 映射；（2）事件级聚合、来源去偏与横截面秩标准化，再经指数记忆核形成个股文本特征；（3）与 Assignment 3 的 1d OHLCV 派生特征共同驱动 KiT 的条件生成；（4）由采样路径汇总为可读的综合研判指标。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.98\textwidth]{fig1_pipeline.png}
+    \caption{Assignment 2 文本情报与 Assignment 3 盘面数据的时序对齐及 KiT 多模态控制流程。}
+    \label{fig:pipeline}
+\end{figure}
+
+\subsection{文本量化提取：极性、事件与分歧}
+
+语料覆盖 100 只 A 股，共 513,345 条带发布时间的记录，时间跨度 2017-01-03 至 2026-12-16，按来源分为公告评论区 267,084 条、股吧 124,305 条、公告正文 101,916 条、财经新闻 13,281 条与研究报告 6,759 条。单条文本使用中文金融情感模型 \texttt{yiyanghkust/finbert-tone-chinese} 打分，标签顺序按 \texttt{id2label} 读取（Neutral=0, Positive=1, Negative=2），极性定义为
+\begin{equation}
+    s_k = P(\text{pos}\mid x_k) - P(\text{neg}\mid x_k) \in [-1,1].
+\end{equation}
+原始打分存在三类结构性问题，必须先矫正再进入模型：一是公告正文高度模板化，99.6\% 的 $|s_k|<0.05$（mean $=-0.000$，std $=0.039$），几乎不携带方向信息；二是各来源基线明显正偏，股吧 mean $=+0.098$、新闻 $+0.151$、研报 $+0.956$；三是「一条公告 + 其评论区」在事件层面属于同一信息源，不能按条数简单加权。因此我们对正文施加 $|s_k|\ge0.05$ 的弱信息过滤、对评论施加不少于 5 字的短评过滤，并以「公告占 30\%、评论区占 70\%」合成事件得分；对极性与关注度做\textbf{扩展窗口 PIT 来源去偏}（只用 $t_k$ 之前可见的同源分布估计均值与尺度），再在每个锚点的 100 只股票横截面上做秩标准化。由此得到个股文本状态 $S$（情感极性）、$A$（有效关注度 $\log(1+n)$）、$D$（观点分歧，取组内 $s_k$ 的离散度）、$I$（关注度相对历史基线的意外度）以及利好/利空/分歧/常态的事件标签。
+
+\subsection{严格点时间双锚点对齐}
+
+对每个发布时间 $p_k$，锚点取「不早于 $p_k$ 的最近一个交易日 11:30 或 15:00」：若 $p_k$ 早于某交易日 11:30，则归入该日上午锚点；否则归入当日下午锚点（若已过 15:00 则顺延到下一交易日上午）。实现上用交易日历构造双锚点网格并做前向 \texttt{searchsorted}，实测 513,345 条记录中 $p_k\le\mathrm{anchor}$ 违规数为 0；发布时间至锚点的中位滞后约 15--18 小时，90 分位约 60--66 小时。这一约束保证任何预测时刻都不会读到未来文本。
+
+\subsection{指数记忆核与横截面标准化}
+
+若只查询最近一条记录（$t_k\le T$ 的最后一行），单条信息只作用在一个锚点上，情绪信号呈现阶跃跳变。本文将所有历史记录按权重 $w_k=\exp(-(T-t_k)/\tau)$ 平滑聚合：
+\begin{align}
+    S_{\mathrm{eff}}(T) &= \frac{\sum_{t_k\le T} w_k S_k}{\sum_{t_k\le T} w_k},\qquad
+    A_{\mathrm{eff}}(T) = \frac{\sum_{t_k\le T} w_k \log(1+n_k)}{\sum_{t_k\le T} w_k},\label{eq:mem}\\
+    D_{\mathrm{eff}}(T) &= \frac{\sum_{t_k\le T} w_k D_k}{\sum_{t_k\le T} w_k},\qquad
+    N_{\mathrm{eff}}(T) = \frac{\sum_{t_k\le T} w_k n_k}{\sum_{t_k\le T} w_k}.
+\end{align}
+在默认 $\tau=7$ 天下，半衰期为 $7\ln 2=4.85$ 个日历日（约 10 个双锚点、5 个交易日），权重衰减至 $0.1$ 需 $7\ln 10=16.1$ 天（约 32 个双锚点），单条信息因此跨多个锚点持续发挥作用（\cref{fig:kernel}）。记忆聚合后在每个锚点横截面上重新做 100 只股票的秩标准化，以消除不同日期文本总量波动带来的漂移。我们也实现了按情绪强度调整记忆长度的自适应版本 $\tau_k=\tau_{\mathrm{weak}}+(\tau_{\mathrm{strong}}-\tau_{\mathrm{weak}})|S_k|$，但实验部分显示其并未超过统一 $\tau=7$d。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.86\textwidth]{fig2_memory_kernel.png}
+    \caption{指数记忆核 $w_k=\exp(-(T-t_k)/\tau)$ 在不同 $\tau$ 下的衰减轨迹；默认 $\tau=7$d。}
+    \label{fig:kernel}
+\end{figure}
+
+\subsection{与盘面指标融合：KiT 生成式轨迹控制}
+
+盘面侧使用 Assignment 3 的 100 只 A 股 1d OHLCV：历史 20 日收益率波动率、量比、历史收益与近期趋势作为同期场内指标，文本侧提供 $S,I,D,A$ 与事件类型。融合模型采用 KiT（284M 参数 DiT + 流匹配），预测未来 $L_h=20$ 个交易日的归一化 OHLCV 路径，采样 12 条路径构成预测分布。
+
+\paragraph{通道 A（慢变化上下文）} 宏观（PMI/PPI/M2/社融/LPR）、申万一级行业指数（8 个行业、6,492 个锚点）与政策文本经 \texttt{ContextAdapter} 小型 MLP（末层零初始化）映射到 AdaLN 窗口条件，只作用于目标段，历史段不变；$\lambda=0$ 或上下文全缺失时与原版 KiT 逐路径等价。
+
+\paragraph{通道 B（逐 K 线文本控制）} 由 $\tau=7$d 的个股文本状态构造控制表 $U\in\mathbb{R}^{20\times5}$，按事件类型设定半衰期（shock 4 根、disagreement 8 根、trend 12 根、routine 6 根）并逐 K 线指数衰减，再经 $\tanh$ 压缩：
+\begin{align}
+    U_{j,0} &= \tanh\!\big(w_0\,d_{\mathrm{sig}}\,\rho\,\gamma_j^2\big),\quad
+    U_{j,1} = \tanh\!\big(w_1\,d_{\mathrm{sig}}\,\rho\,\gamma_j\big),\\
+    U_{j,2} &= \tanh\!\big(w_2\,r\,\rho\,\gamma_j\big),\quad
+    U_{j,3} = \tanh\!\big(w_3\,r\,\rho\,\gamma_j\big),\quad
+    U_{j,4} = \tanh\!\big(w_4\,r\,\rho\,\gamma_j\big),
+\end{align}
+其中 $\gamma_j=e^{-j/\mathrm{HL}}$，$d_{\mathrm{sig}}$ 为去偏后的方向强度，$\rho$ 为注意力/分歧调制的强度，$r$ 为无方向的风险与波动分量；$U_{j,0}$ 作用于跳空收益、$U_{j,1}$ 作用于实体收益、$U_{j,2:4}$ 作用于上下影线与成交量。无文本时 $U\equiv0$，B 通道退化为恒等变换。此外用 CFG 权重 $w_{\mathrm{hist}}=1+1.5\max(0,\mathrm{trend\_align})(1-D)-0.8 I\,\mathbb{1}[\mathrm{trend\_align}<0]$ 在「顺趋势共识」与「逆趋势冲击」之间调节历史条件强度。这一设计把\textbf{方向性弱的极性}放进小权重通道，而把\textbf{IC 更稳定的关注度与分歧}放进无方向的波动/影线/成交量通道。
+
+\subsection{综合研判输出与评估指标}
+
+由 12 条采样路径计算 20 日终端收益分布：$q_{05},q_{50},q_{95}$、上涨概率 $p_{\mathrm{up}}$、90\% 区间宽度与覆盖率，以及结构化研判标签（极性 $S$、关注度 $A$、分歧 $D$、事件类型、风险分），形成可读的个股综合报告。主评估指标为样本 CRPS
+\begin{equation}
+    \mathrm{CRPS}(s,y)=\frac{1}{M}\sum_{m=1}^{M}|s_m-y|-\frac{1}{2M^2}\sum_{m=1}^{M}\sum_{n=1}^{M}|s_m-s_n|,
+\end{equation}
+辅以 90\% 区间分数、覆盖率与方向命中率（$\mathrm{sign}(q_{50})=\mathrm{sign}(y)$）。基线与受控臂使用相同噪声种子配对采样，置信区间按\textbf{交易日分块 bootstrap} 计算，避免同日多股相关性高估显著性。定义 $\Delta\mathrm{CRPS}=\mathrm{CRPS}_{\mathrm{base}}-\mathrm{CRPS}_{\mathrm{arm}}$，负值表示受控更优。
+
+\section{实验}
+
+\subsection{文本特征的预测力诊断}
+
+在 2022-01-01 至 2026-12-19 的 1,180 个交易日、52,905 个锚点上，对文本特征与未来收益/波动/路径形态做横截面 Spearman IC，按月分块 bootstrap（59 个月度块），结果见\cref{tab:ic}。可以看到个股情感极性 $S$ 对 20 日收益的 IC 仅 $-0.0137$，方向信息很弱；但关注度、有效新闻量与分歧对 20 日收益稳定为负（$-0.024$ 至 $-0.026$，CI 不跨 0），对 20 日波动率、实体长度与成交量为正（$+0.038$ 至 $+0.054$），与「高关注/高分歧对应高不确定性与后续回调」的金融直觉一致。这一诊断直接决定了通道 B 中方向分量与无方向风险分量的权重分配。
+
+\begin{table}[htbp]
+\centering
+\caption{文本特征与未来 20 日市场指标的横截面 IC（59 个月度块 bootstrap 95\% 区间）。}
+\label{tab:ic}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{文本特征} & \textbf{$r_{20\mathrm{d}}$ IC} & \textbf{95\% CI} & \textbf{$\sigma_{20\mathrm{d}}$ IC} & \textbf{平均实体长度 IC} \\
+\midrule
+情感极性 $S$           & $-0.0137$ & $[-0.0244,-0.0023]$ & $+0.0174$ & $+0.0154$ \\
+关注度 $A$             & $-0.0245$ & $[-0.0400,-0.0089]$ & $+0.0488$ & $+0.0540$ \\
+有效新闻量 $N_{\mathrm{eff}}$ & $-0.0241$ & $[-0.0390,-0.0093]$ & $+0.0482$ & $+0.0543$ \\
+观点分歧 $D$           & $-0.0255$ & $[-0.0401,-0.0094]$ & $+0.0382$ & $+0.0417$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{双锚点 PIT 与清洗效果}
+
+双锚点映射使 513,345 条文本全部满足 $p_k\le\mathrm{anchor}$，其中上午锚点 49,245 条、下午锚点 464,100 条；此前「公告全部落在 15:00」的问题被消除。来源去偏与短评过滤后，强文本（$|s_k|\ge0.05$）占比由公告正文的 $0.38\%$ 提升至评论 $17.11\%$、股吧 $28.01\%$、新闻 $44.40\%$、研报 $98.27\%$，有效信息密度显著提高。在 91 个锚点的小样本上，仅做清洗（最新一条记录）的 $\Delta\mathrm{CRPS}=-0.000082$（95\% CI $[-0.000411,+0.000227]$），尚未显著；引入 $\tau=7$d 记忆核后提升至 $-0.000354$（$[-0.000998,+0.000172]$），覆盖率 $0.692\to0.703$，说明跨锚点的平滑聚合是增益的主要来源。
+
+\subsection{记忆长度与自适应方案的完整折叠比较}
+
+在 Fold 0 完整评估区间（2022-10-24 至 2023-09-28，232 个交易日、866 个配对锚点）上比较三种记忆配置，结果见\cref{tab:full}与\cref{fig:crps}。
+
+\begin{table}[htbp]
+\centering
+\caption{Fold 0 完整评估（866 锚点 / 232 交易日）配对结果。$\Delta\mathrm{CRPS}<0$ 表示优于原版 KiT；CI 为按交易日分块 bootstrap 95\% 区间。}
+\label{tab:full}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{配置} & $\Delta\mathrm{CRPS}$ & \textbf{95\% CI} & $\Delta$区间分 & \textbf{90\% 覆盖} & \textbf{方向命中} \\
+\midrule
+原版 KiT 基线 & — & — & — & 0.747 & 0.7540 \\
+\midrule
+统一 $\tau=7$d（默认） & $\mathbf{-0.000194}$ & $\mathbf{[-0.000392,-0.000034]}$ & $\mathbf{-0.00130}$ & $\mathbf{0.762}$ & $\mathbf{0.7552}$ \\
+统一 $\tau=30$d         & $-0.000073$ & $[-0.000176,+0.000022]$ & $-0.00121$ & 0.759 & 0.7540 \\
+自适应 3d$\to$14d      & $-0.000128$ & $[-0.000286,+0.000023]$ & $-0.00121$ & 0.763 & 0.7564 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+统一 $\tau=7$d 是唯一 95\% 区间完全位于 0 以下的配置（$p=0.007$），同时改善区间分数、覆盖率与方向命中，因而被选为默认方法。$\tau=30$d 的长记忆稀释了急性的逐 K 线扰动幅度，自适应 3d$\to$14d 在强文本样本上反而变差（$I\ge0.3$ 子集的 $\Delta\mathrm{CRPS}=+0.000535$，而 $\tau=7$d 为 $-0.000877$）。\cref{fig:crps}同时给出小样本与大样本的结果，可以看到小样本区间普遍跨越 0，只有扩展到全折后 $\tau=7$d 的优势才变得可判定。
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.95\textwidth]{fig3_delta_crps.png}
+    \caption{不同文本清洗与记忆配置的配对 $\Delta\mathrm{CRPS}$（按交易日分块 bootstrap 95\% CI，负值表示改善）。}
+    \label{fig:crps}
+\end{figure}
+
+\subsection{个案综合研判与失败案例}
+
+为体现「可读的综合研判」，\cref{tab:case}给出 2023-05-08 两个双锚点上按 $\tau=7$d 记忆核排序的极端个股示例。表中情绪分 $S$ 为横截面秩标准化值，$N_{\mathrm{eff}}$ 与 $D$ 为记忆加权后的新闻量与分歧；研判栏由极性、关注度与分歧联合给出。可以看到极端正负极性常伴随 $D=0$ 的单条强文本，属于典型的「低分歧单向事件」，模型据此给出较强方向扰动；而高分歧样本则被路由到不确定性通道，扩大影线与成交量分量而非加大方向押注。
+
+\begin{table}[htbp]
+\centering
+\caption{2023-05-08 双锚点个股文本状态与综合研判示例（$\tau=7$d 记忆核）。}
+\label{tab:case}
+\begin{tabular}{@{}llllll@{}}
+\toprule
+\textbf{锚点} & \textbf{股票} & \textbf{$S$} & \textbf{$N_{\mathrm{eff}}$} & \textbf{$D$} & \textbf{综合研判} \\
+\midrule
+2023-05-08 11:30 & 300368 & $-0.98$ & 1.00 & 0.000 & 强利空、低分歧 $\to$ 下行扰动增强 \\
+2023-05-08 11:30 & 300272 & $-0.96$ & 1.00 & $2.4\times10^{-12}$ & 强利空、低分歧 $\to$ 下行扰动增强 \\
+2023-05-08 11:30 & 000678 & $-0.94$ & 1.97 & 0.669 & 偏空但高分歧 $\to$ 方向折减、波动放大 \\
+2023-05-08 15:00 & 300733 & $+1.00$ & 1.00 & 0.000 & 强利好、低分歧 $\to$ 上行扰动增强 \\
+2023-05-09 11:30 & 300751 & $+0.98$ & 1.00 & $3.2\times10^{-5}$ & 强利好、低分歧 $\to$ 上行扰动增强 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+我们也记录了三类未奏效的尝试，以保证结论的完整性：（1）全局分布平移/缩放校准（GCAL）把 90\% 覆盖率由 $0.674$ 提到 $0.739$、区间分数降低 $0.046$，但样本 CRPS 变差 $+0.000564$，因为扩大路径间距增加了 12 条离散路径内部的成对距离惩罚；（2）严格按整交易日扩展训练/验证/测试的早期四折滚动评估中，通道 A 与通道 B 均未稳定通过（0/4 折），主要受限于分布离散度不足（700 锚点上 spread\_skill $=0.56$）与单折独立交易日过少；（3）早期仅用最新一条文本的 B 通道在对齐配置后效应接近零（$\Delta\mathrm{CRPS}=-1.69\times10^{-6}$，CI $[-1.44\times10^{-5},+9.75\times10^{-6}]$），说明\textbf{文本增益来自事件聚合与指数记忆，而非简单地把极性塞进方向通道}。
+
+\section{结论}
+
+本次实践完成了 Assignment 2 场外文本情报与 Assignment 3 盘面数据在严格 PIT 双锚点上的对齐，并构建了一套从 NLP 量化提取到生成式多模态个股研判的完整链路。核心结论有三点。
+
+第一，\textbf{时间对齐与信息聚合比单纯调情感模型更关键}。双锚点前向映射消除了 513,345 条文本的时点违规；来源去偏、事件 30/70 加权与 5 字短评过滤把有效强信号从模板化公告中分离出来；指数记忆核让单条信息在约 16 天（32 个双锚点）内平滑衰减，解决了阶跃跳变问题。
+
+第二，\textbf{文本对个股的预测力主要落在风险与活动维度，而非收益方向}。情感极性对 20 日收益的 IC 仅 $-0.0137$，而关注度、有效新闻量与分歧稳定在 $-0.024$ 至 $-0.026$（收益）与 $+0.038$ 至 $+0.054$（波动/实体长度）。据此设计的通道 B 将方向分量压低、把无方向风险分量注入影线与成交量，配合 KiT 流匹配生成 20 日概率轨迹，输出上涨概率、90\% 区间与情绪/风险研判。
+
+第三，\textbf{统一 $\tau=7$d 记忆核在完整折叠上取得了可判定的样本外增益}：866 个配对锚点上 $\Delta\mathrm{CRPS}=-0.000194$（95\% CI $[-0.000392,-0.000034]$，$p=0.007$），90\% 覆盖率 $0.747\to0.762$，区间分数 $-0.00130$，方向命中 $0.7540\to0.7552$；自适应记忆与 $\tau=30$d 均未超过它。与此同时，全局校准与早期滚动折的失败说明，KiT 分布本身的离散度不足与单折样本量仍是主要瓶颈；把文本增益扩展到更多滚动折，需要进一步扩大有效锚点数并改进预测分布的校准，这也是后续工作的重点。
+
+\begin{thebibliography}{99}
+
+\bibitem{finbert}
+Z.~Yang, M.~Li, H.~Cui, et~al.
+\newblock FinBERT: Financial Sentiment Analysis with Pre-trained Language Models.
+\newblock \emph{arXiv:1908.10063}, 2019.
+
+\bibitem{kit-paper}
+Y.~Zhang, et~al.
+\newblock KiT: Conditional Time Series Generation via Flow Matching Transformer.
+\newblock Pretrained checkpoint \texttt{step\_market\_284M}, 2025.
+
+\bibitem{flow-matching}
+Y.~Lipman, R.~T.~Q. Chen, H.~Ben-Hamu, M.~Nickel, M.~Le.
+\newblock Flow Matching for Generative Modeling.
+\newblock \emph{ICLR}, 2023.
+
+\bibitem{crps}
+T.~Gneiting, A.~E. Raftery.
+\newblock Strictly Proper Scoring Rules, Prediction, and Estimation.
+\newblock \emph{Journal of the American Statistical Association}, 102(477):359--378, 2007.
+
+\bibitem{akshare-docs}
+AkShare.
+\newblock AkShare 金融数据接口文档.
+\newblock \url{https://akshare.akfamily.xyz}
+
+\bibitem{pandas-docs}
+The pandas development team.
+\newblock pandas documentation.
+\newblock \url{https://pandas.pydata.org/docs/}
+
+\end{thebibliography}
+
+\end{document}
