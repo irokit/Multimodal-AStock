@@ -275,7 +275,7 @@ def evaluate_fold(model, adapter, cfg, args, fold: Fold, stats, tdays, instrumen
     if not rows:
         return None
     df = pd.DataFrame(rows)
-    d_crps = df["crps_base"].to_numpy() - df["crps_ctl"].to_numpy()   # > 0 means control better
+    d_crps = df["crps_ctl"].to_numpy() - df["crps_base"].to_numpy()   # < 0 means control better
     blocks = df["anchor"].to_numpy()
     return {
         "n": int(len(df)),
@@ -286,7 +286,7 @@ def evaluate_fold(model, adapter, cfg, args, fold: Fold, stats, tdays, instrumen
         "width_base": float(df["width_base"].mean()), "width_ctl": float(df["width_ctl"].mean()),
         "mae_base": float(df["mae_base"].mean()), "mae_ctl": float(df["mae_ctl"].mean()),
         "rmse_base": float(df["rmse_base"].mean()), "rmse_ctl": float(df["rmse_ctl"].mean()),
-        "win_rate": float(np.mean(d_crps > 0)),
+        "win_rate": float(np.mean(d_crps < 0)),
         "news_subset": _subset_stats(df, args.seed),
         "rows": df.to_dict(orient="records"),
     }
@@ -297,7 +297,7 @@ def _subset_stats(df: pd.DataFrame, seed: int) -> Dict:
     sub = df[df["has_news"]]
     if len(sub) < 3:
         return {"n": int(len(sub)), "note": "too few anchors with news"}
-    d = sub["crps_base"].to_numpy() - sub["crps_ctl"].to_numpy()
+    d = sub["crps_ctl"].to_numpy() - sub["crps_base"].to_numpy()
     return {"n": int(len(sub)), "n_days": int(sub["anchor"].nunique()),
             "crps_base": float(sub["crps_base"].mean()), "crps_ctl": float(sub["crps_ctl"].mean()),
             "delta_crps": block_bootstrap_ci(d, sub["anchor"].to_numpy(), seed=seed)}
@@ -358,7 +358,7 @@ def main() -> None:
     ap.add_argument("--context-groups", default=None,
                     help="comma separated groups for AdaLN (default: all four)")
     ap.add_argument("--sentiment-per-stock", type=Path,
-                    default=CONTEXT_DIR / "sentiment_per_stock.parquet")
+                    default=CONTEXT_DIR / "sentiment_per_stock_mem7d.parquet")
     ap.add_argument("--event-emb", type=Path, default=RUNTIME / "event_embedding.pt")
     ap.add_argument("--ctrl-lambda", type=float, default=0.35,
                     help="ODE guidance strength for channel C")
@@ -447,6 +447,8 @@ def main() -> None:
         elif args.skip_train:
             payload = torch.load(args.adapter, map_location="cpu", weights_only=False)
             spec = ContextSpec.from_dict(payload["spec"])
+            pit = PitContext(args.context_dir, verbose=False, groups=args.context_groups,
+                             spec=spec)
             adapter = ContextAdapter(spec, cfg.model.d_model,
                                      hidden=int(payload.get("hidden", payload["state_dict"]["mlp.0.weight"].shape[0])))
             adapter.load_state_dict(payload["state_dict"])

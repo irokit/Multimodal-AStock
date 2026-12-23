@@ -72,13 +72,18 @@ class PitContext:
     """
 
     def __init__(self, context_dir: Path, verbose: bool = False,
-                 groups: Optional[Sequence[str]] = None):
+                 groups: Optional[Sequence[str]] = None,
+                 spec: Optional[ContextSpec] = None):
         self.context_dir = Path(context_dir)
+        self.spec = spec if spec is not None else ContextSpec()
+        active = set(self.spec.active_groups)
         if isinstance(groups, str):
             groups = [g.strip() for g in groups.split(",") if g.strip()]
-        self.groups = None if groups is None else {g for g in groups if g in CONTEXT_GROUPS}
+        self.groups = None if groups is None else {g for g in groups if g in active}
         self.tables: Dict[str, dict] = {}
         for group, (filename, columns, quality_col) in GROUP_TABLE.items():
+            if group not in active:
+                continue
             if self.groups is not None and group not in self.groups:
                 continue
             path = self.context_dir / filename
@@ -109,20 +114,25 @@ class PitContext:
                 "feature_names": [dst for _, dst in columns],
                 "n": int(len(df)),
             }
-        self.spec = ContextSpec(
-            feature_names={g: t["feature_names"] for g, t in self.tables.items()})
+        if spec is not None:
+            self.spec = spec
+        else:
+            self.spec = ContextSpec(
+                group_dims={g: len(self.tables[g]["feature_names"]) if g in self.tables else 0
+                            for g in CONTEXT_GROUPS},
+                feature_names={g: t["feature_names"] for g, t in self.tables.items()})
 
     # ------------------------------------------------------------------ query
     def query(self, anchor) -> Dict[str, np.ndarray]:
         """Return features/mask/age/quality for one anchor (never reads the future)."""
         anchor_ns = int(pd.Timestamp(anchor).value)
-        n_groups = len(CONTEXT_GROUPS)
+        n_groups = len(self.spec.active_groups)
         mask = np.zeros(n_groups, dtype=np.float32)
         age = np.zeros(n_groups, dtype=np.float32)
         quality = np.zeros(n_groups, dtype=np.float32)
         features = np.zeros(self.spec.total_dim, dtype=np.float32)
         slices = self.spec.slices()
-        for gi, group in enumerate(CONTEXT_GROUPS):
+        for gi, group in enumerate(self.spec.active_groups):
             table = self.tables.get(group)
             if table is None:
                 continue
@@ -149,10 +159,10 @@ class PitContext:
         return pd.Timestamp(int(table["ts"][pos]))
 
     def coverage(self, anchors: List) -> dict:
-        out = {g: 0 for g in CONTEXT_GROUPS}
+        out = {g: 0 for g in self.spec.active_groups}
         for a in anchors:
             m = self.query(a)["mask"]
-            for gi, g in enumerate(CONTEXT_GROUPS):
+            for gi, g in enumerate(self.spec.active_groups):
                 out[g] += int(m[gi])
         n = max(1, len(anchors))
         return {g: round(v / n, 3) for g, v in out.items()}

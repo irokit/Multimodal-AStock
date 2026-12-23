@@ -49,13 +49,18 @@ class ContextSpec:
     feature_names: Dict[str, List[str]] = field(default_factory=dict)
 
     @property
+    def active_groups(self) -> Tuple[str, ...]:
+        """Groups actually present in this spec (supports legacy 4-group ckpts)."""
+        return tuple(g for g in CONTEXT_GROUPS if self.group_dims[g] > 0)
+
+    @property
     def total_dim(self) -> int:
-        return sum(self.group_dims[g] for g in CONTEXT_GROUPS)
+        return sum(self.group_dims[g] for g in self.active_groups)
 
     def slices(self) -> Dict[str, slice]:
         out: Dict[str, slice] = {}
         off = 0
-        for g in CONTEXT_GROUPS:
+        for g in self.active_groups:
             out[g] = slice(off, off + self.group_dims[g])
             off += self.group_dims[g]
         return out
@@ -66,7 +71,15 @@ class ContextSpec:
 
     @classmethod
     def from_dict(cls, d: dict) -> "ContextSpec":
-        dims = {g: int(d["group_dims"][g]) for g in CONTEXT_GROUPS}
+        raw_groups = d.get("groups", list(CONTEXT_GROUPS))
+        dims_raw = d["group_dims"]
+        # Backward compatibility: checkpoints saved with the earlier 4-group /
+        # 16-dim schema omit research_industry; pad it with zeros so old adapter
+        # weights load unchanged and produce exactly the same delta on 4 groups.
+        dims = {g: int(dims_raw.get(g, 0)) for g in CONTEXT_GROUPS}
+        dims["research_industry"] = DEFAULT_GROUP_DIMS["research_industry"]
+        if len(raw_groups) == 4 and "research_industry" not in dims_raw:
+            dims["research_industry"] = 0
         return cls(group_dims=dims, feature_names=dict(d.get("feature_names", {})))
 
 
@@ -90,7 +103,8 @@ class ContextAdapter(nn.Module):
         self.register_buffer("feat_std", torch.ones(D))
         # per-group transformations: features + mask + age + quality -> d_model
         layers: List[nn.Module] = []
-        aux_dim = 3 * len(CONTEXT_GROUPS)   # mask + age + quality, one per group
+        n_groups = len(self.spec.active_groups)
+        aux_dim = 3 * n_groups   # mask + age + quality, one per active group
         dim = D + aux_dim
         for i in range(max(1, n_layers)):
             out = hidden if i < n_layers - 1 else d_model
@@ -110,15 +124,15 @@ class ContextAdapter(nn.Module):
             nn.init.zeros_(last.bias)
 
     @staticmethod
-    def _as_group_tensor(value: Optional[torch.Tensor], B: int, device, dtype,
-                        fill: float) -> torch.Tensor:
+    def _as_group_tensor(value: Optional[torch.Tensor], B: int, n_groups: int, device, dtype,
+                         fill: float) -> torch.Tensor:
         if value is None:
-            return torch.full((B, len(CONTEXT_GROUPS)), fill, device=device, dtype=dtype)
+            return torch.full((B, n_groups), fill, device=device, dtype=dtype)
         v = torch.as_tensor(value, device=device, dtype=dtype)
         if v.dim() == 1:
             v = v.unsqueeze(0).expand(B, -1)
-        if v.shape != (B, len(CONTEXT_GROUPS)):
-            raise ValueError(f"expected group tensor [{B}, {len(CONTEXT_GROUPS)}], got {tuple(v.shape)}")
+        if v.shape != (B, n_groups):
+            raise ValueError(f"expected group tensor [{B}, {n_groups}], got {tuple(v.shape)}")
         return v
 
     def forward(self, features: torch.Tensor, mask: Optional[torch.Tensor] = None,
@@ -132,12 +146,13 @@ class ContextAdapter(nn.Module):
         B = x.shape[0]
         if x.shape != (B, self.spec.total_dim):
             raise ValueError(f"expected features [{B}, {self.spec.total_dim}], got {tuple(x.shape)}")
-        # 可用性 mask [B,4]，取 0/1
-        m = self._as_group_tensor(mask, B, device, torch.float32, fill=1.0)
+        n_groups = len(self.spec.active_groups)
+        # 可用性 mask [B, n_groups]，取 0/1
+        m = self._as_group_tensor(mask, B, n_groups, device, torch.float32, fill=1.0)
         m = (m > 0.5).to(torch.float32)
         # 时效（天）与来源置信度，都先做平滑压缩
-        a = self._as_group_tensor(age, B, device, torch.float32, fill=0.0)
-        q = self._as_group_tensor(quality, B, device, torch.float32, fill=1.0)
+        a = self._as_group_tensor(age, B, n_groups, device, torch.float32, fill=0.0)
+        q = self._as_group_tensor(quality, B, n_groups, device, torch.float32, fill=1.0)
         # 年龄用 log1p/5 压缩：1 天≈0.14，7 天≈0.42，30 天≈0.68，避免长龄段过大的值
         a = torch.log1p(a.clamp_min(0)) / 5.0
         q = q.clamp(0.0, 1.0)
@@ -147,14 +162,14 @@ class ContextAdapter(nn.Module):
         std = torch.where(self.feat_std < 1e-3, torch.ones_like(self.feat_std), self.feat_std)
         z = ((x - self.feat_mean) / std).clamp(-8.0, 8.0)
         slices = self.spec.slices()
-        for gi, g in enumerate(CONTEXT_GROUPS):
+        for gi, g in enumerate(self.spec.active_groups):
             # 不可用的组，其特征整体置零（但 mask/age/quality 仍作为辅助输入告知网络“缺失”）
             z[:, slices[g]] *= m[:, gi:gi + 1]
-        aux = torch.cat([m, a, q], dim=-1)                          # [B,12]
+        aux = torch.cat([m, a, q], dim=-1)                          # [B, 3*n_groups]
         net_input = torch.cat([z, aux], dim=-1)
         # 两层 MLP（SiLU），最后一层零初始化，故初始时 delta 恒为 0
         delta = self.mlp(net_input)
-        # 全局门控：四组全都缺失时，残差必须严格为 0（保证与原版 KiT 等价）；
+        # 全局门控：所有组全都缺失时，残差必须严格为 0（保证与原版 KiT 等价）；
         # 只要有一组可用，就允许产生控制信号。
         any_ctx = m.any(dim=1, keepdim=True).to(delta.dtype)
         delta = delta * any_ctx

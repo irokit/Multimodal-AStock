@@ -170,8 +170,7 @@ def train(args) -> None:
     if len(train_idx) == 0:
         raise SystemExit("no training windows before the validation cut")
     feats = torch.from_numpy(np.stack([cache.samples[int(i)]["context"]["features"] for i in train_idx]))
-    spec = ContextSpec()
-    adapter = ContextAdapter(spec, cfg.model.d_model, hidden=args.hidden).to(device)
+    adapter = ContextAdapter(cache.pit.spec, cfg.model.d_model, hidden=args.hidden).to(device)
     adapter.estimate_norm_stats(feats)
     ctl = attach_adapter(model, adapter, lambda_ctx=args.lambda_ctx)
     opt = torch.optim.AdamW([p for p in adapter.parameters() if p.requires_grad],

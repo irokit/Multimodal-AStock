@@ -118,6 +118,9 @@ def run(args) -> Dict:
     if args.adapter and args.adapter.exists():
         payload = torch.load(args.adapter, map_location="cpu", weights_only=False)
         spec = ContextSpec.from_dict(payload["spec"])
+        pit = PitContext(args.context_dir, verbose=False,
+                         groups=args.context_groups.split(",") if args.context_groups else None,
+                         spec=spec)
         hidden = int(payload.get("hidden", payload["state_dict"]["mlp.0.weight"].shape[0]))
         adapter = ContextAdapter(spec, cfg.model.d_model, hidden=hidden)
         adapter.load_state_dict(payload["state_dict"])
@@ -226,7 +229,7 @@ def run(args) -> Dict:
         need_A = (not args.only_arms or "A" in args.only_arms or "A+B+CFG+ODE" in args.only_arms)
         ctl = EventControl(model, emb).attach()
         actl = ContextControl(model, adapter, lambda_ctx=args.lambda_ctx).attach() if (adapter and need_A) else None
-        def sample(cfg_w: float = 1.0, hist_cfg_w: float = 1.0, use_scale: bool = True):
+        def sample(cfg_w: float = 1.0, hist_cfg_w: float = 1.0, use_scale: bool = False):
             g = torch.Generator().manual_seed(seed)
             return guided_euler_sample(model, win["x_ctx"].to(device), cond, Lh=Lh,
                                        ctrl_lambda=0.0,
@@ -248,7 +251,7 @@ def run(args) -> Dict:
                                        scale_gate=scale_gate if use_scale else 0.0)[0]
 
         with torch.no_grad():
-            # baseline: no control at all
+            # baseline: 完全无控制（包括 scale_gate=0），保证与原版 KiT 逐位一致
             arm_paths["baseline"] = terminal_log_returns(sample(), win, stats, cfg)
             # A only: window-level AdaLN delta on target tokens (macro/industry/policy)
             if actl is not None and (not args.only_arms or "A" in args.only_arms):
@@ -258,12 +261,11 @@ def run(args) -> Dict:
             # CFG only
             if not args.only_arms or "CFG" in args.only_arms:
                 arm_paths["CFG"] = terminal_log_returns(sample(1.0, w_hist, False), win, stats, cfg)
-            # B only, plus diagnostic gate / sign / uncertainty-only variants.
-            # 所有变体使用同一 U、同一噪声种子，只有注入方式不同。
+            # B only: 事件嵌入 + （v2+scale 时）条件离散度门，同一 U、同一噪声种子
             if not args.only_arms or "B" in args.only_arms:
                 ctl.set_gate(event_gate)
                 ctl.set_control(U)
-                arm_paths["B"] = terminal_log_returns(sample(), win, stats, cfg)
+                arm_paths["B"] = terminal_log_returns(sample(use_scale=True), win, stats, cfg)
                 ctl.clear()
             # ODE only
             if not args.only_arms or "ODE" in args.only_arms:
@@ -272,14 +274,14 @@ def run(args) -> Dict:
             if not args.only_arms or "B+CFG+ODE" in args.only_arms:
                 ctl.set_gate(event_gate)
                 ctl.set_control(U)
-                arm_paths["B+CFG+ODE"] = terminal_log_returns(sample_ode(1.0, w_hist, False), win, stats, cfg)
+                arm_paths["B+CFG+ODE"] = terminal_log_returns(sample_ode(1.0, w_hist, True), win, stats, cfg)
                 ctl.clear()
             # full: A + B + CFG + ODE
             if actl is not None and (not args.only_arms or "A+B+CFG+ODE" in args.only_arms):
                 actl.set_context(feats, mask, age, qual)
                 ctl.set_gate(event_gate)
                 ctl.set_control(U)
-                arm_paths["A+B+CFG+ODE"] = terminal_log_returns(sample_ode(1.0, w_hist, False), win, stats, cfg)
+                arm_paths["A+B+CFG+ODE"] = terminal_log_returns(sample_ode(1.0, w_hist, True), win, stats, cfg)
                 ctl.clear()
                 actl.clear_context()
         ctl.detach()
@@ -364,9 +366,8 @@ def main() -> None:
     ap.add_argument("--lambda-ctx", type=float, default=1.0)
     ap.add_argument("--event-emb", type=Path, default=RUNTIME / "event_embedding.pt")
     ap.add_argument("--sentiment-per-stock", type=Path,
-                    default=CONTEXT_DIR / "sentiment_per_stock_before_announcements.parquet",
-                    help="default to news/research-only sentiment; the all-source table "
-                         "is announcement-dominated and has no return IC")
+                    default=CONTEXT_DIR / "sentiment_per_stock_mem7d.parquet",
+                    help="default to PIT 7d exponential-memory per-stock sentiment")
     ap.add_argument("--folds", type=int, default=4)
     ap.add_argument("--fold", type=int, default=3)
     ap.add_argument("--warmup-frac", type=float, default=0.4)
