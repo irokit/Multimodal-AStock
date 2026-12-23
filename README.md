@@ -18,51 +18,37 @@
   $w\ge0.1$ 持续 16.1d ≈ 32 锚点）替代阶跃式最新记录；默认产物 `sentiment_per_stock_mem7d.parquet`。
   另提供自适应强度记忆（`--tau-weak` / `--tau-strong`）。
 
-### 2. KiT 内生控制与样本外评估（`kit_control/`）
+### 2. KiT 内生控制：Stage 0 非对称分位数校准（`kit_control/`）
 
-- 场内输入：250 根 1d OHLCV → 5 通道（`r_gap`, `r_body`, `r_up`, `r_dn`, `v`），
-  配日历/板块/个股条件与成交量 EMA（半衰期 5 天）。
-- **通道 A**：`ContextAdapter` 将 5 组 PIT 上下文（macro / industry / policy / sentiment /
-  research_industry，20 维 + mask/age/quality）映射到目标 token 的 AdaLN 条件残差，末层零初始化。
-- **通道 B**：`build_risk_control_signal` 把个股文本状态转为 $U\in\mathbb{R}^{20\times5}$ 逐 K 线控制表；
-  由 IC 诊断（极性对 20 日收益 IC $-0.0137$；关注度/新闻量/分歧对波动与实体长度 IC $+0.038\sim+0.054$）
-  决定**方向分量阻尼、无方向影线/成交量主导**；事件原型（shock / trend / disagreement / routine）
-  决定半衰期（4 / 12 / 8 / 10 根）。`PerBarEventEmbedding` 以 $e(U)=\text{proj}(U)-\text{proj}(0)$ 注入，
-  保证 $U=0$ 时与原版 KiT 逐位一致。
-- **CFG / ODE**：$w_{\text{hist}}$ 在顺趋势共识与逆趋势冲击间调节历史条件权重；
-  ODE 引导变体为 $v_{\text{guided}}=v_\theta-\lambda\,2t\,U$（默认 B 臂未启用）。
-- **符号约定与评估门槛**：统一 $\Delta\mathrm{CRPS}=\mathrm{CRPS}_{\mathrm{arm}}-\mathrm{CRPS}_{\mathrm{base}}$
-  （**负值 = 改进**），与 `rolling_eval.py` 的 `delta_crps = CRPS_ctl - CRPS_base` 一致；
-  单折通过要求 bootstrap 95% CI 上界 $<0$、胜率 $>50\%$、90% 覆盖率不低太多且 RMSE 不恶化，
+旧版 A/B/C/CFG/scale 五路外挂控制已整体弃用（干净口径下均无法稳定超过纯 KiT，
+各向同性 `scale_gate` 更被证伪显著恶化）。当前架构收敛为**单一控制器、单一注入点**：
+
+- **失效模式诊断**：纯 KiT 三折测试块的 90% 区间低尾漏损率 `0.237/0.378/0.320`，
+  高尾仅 `0.076/0.014/0.080`，中位数偏差 $q_{50}-y=+0.024/+0.047/+0.029$
+  （$t=+3.00/+6.66/+2.35$）——主要误差是**系统性看多的非对称位置偏差**，而非单纯欠离散。
+- **Stage 0 校准**（`kit_control/stage0_calibrator.py`、`kit_control/model/stage0_calibrator.py`）：
+  仅 3 个严格 PIT 参数，在训练折拟合、验证折早停、测试折完全隔离：
+  $$q'_{50}=q_{50}+\mu\cdot\frac{q_{95}-q_{05}}{2},\quad
+  q'_{05}=q'_{50}-k_{\mathrm{lo}}(q_{50}-q_{05}),\quad
+  q'_{95}=q'_{50}+k_{\mathrm{hi}}(q_{95}-q_{50})$$
+  通过单调分段线性映射作用于 32 条配对路径；`mu=0, k_lo=k_hi=1` 时逐位等价原版 KiT。
+  损失为经验 CRPS + 覆盖率惩罚（`coverage_floor=0.85`），坐标搜索确定性拟合。
+  `HeadCalibration` / `Stage0Calibrator` 提供 KiT `head_mod` 上的可微注入接口，供 Stage 1 复用。
+- **三折样本外结果**（每折 150 锚点 / 75 交易日 / 32 配对路径 / 12 步 Euler，
+  见 `kit_runtime/results/stage0_v2_expanded_summary.json`）：三折拟合参数一致为
+  `mu_shift=-0.50, k_lo=1.10, k_hi=1.00`，测试折 $\Delta\mathrm{CRPS}$ 为
+  $-0.010535$（CI `[-0.016029,-0.005221]`，胜率 `0.633`）、
+  $-0.017982$（CI `[-0.024999,-0.011015]`，胜率 `0.687`）、
+  $-0.010689$（CI `[-0.018310,-0.002832]`，胜率 `0.600`）；
+  覆盖率 `0.593→0.813`、`0.553→0.840`、`0.600→0.813`，区间宽度仅微增约 3–4%，
+  RMSE 反而下降。**三折全部通过部署门槛，已作为默认启用**。
+- **评估协议**（`kit_control/eval_protocol.py`）：统一 $\Delta\mathrm{CRPS}=\mathrm{CRPS}_{\mathrm{ctl}}-\mathrm{CRPS}_{\mathrm{base}}$
+  （负值 = 改进）、配对噪声、以交易日为块的 bootstrap 95% CI；
+  单折通过要求 CI 上界 $<0$、胜率 $>50\%$、覆盖率 $\ge0.80$、RMSE 退化 $\le0.005$，
   至少 2 个独立折通过才建议启用。
 - **P0 可复现文本管线**：`kit_control/build_text_features.py` 从打分语料一键重建
   短评过滤（5 字）、30/70 公告-评论事件聚合、扩展窗口来源去偏、交易日历双锚点映射与横截面标准化，
-  并通过 `test_pit_future_invariance` 保证纯 PIT。
-- **P2 方向×尺度解耦**：`build_factorized_control_signal` 将小幅度趋势共识方向门 $g_\mathrm{dir}$
-  与条件离散度门 $g_\mathrm{scale}$ 分离；`guided_euler_sample(scale_gate=...)` 围绕集合均值放大/收缩
-  路径离散度而不移动均值，用于修正 KiT 90% 覆盖率仅约 $0.75$ 的欠离散问题。
-- 评估结论（按统一符号重算）：完整 Fold 0（866 配对锚点 / 232 交易日）统一 $\tau=7$d 取得
-  $\Delta\mathrm{CRPS}=+0.000194$（95% CI `[+0.000034, +0.000392]`），即 B 臂反而更差、
-  胜率仅 $42.4\%$（虽然 90% 覆盖率 `0.747 → 0.762`）；该结果不应作为有效增益，
-  早期四折 A/B 与全局校准亦未通过，已在实验 5 报告中如实修订。
-- **跨折最小可行性评估**（32 配对路径，统一符号，见 `kit_runtime/results/P0_P2_evaluation_report.json`）：
-  v2 在 fold0/fold1 的 $\Delta\mathrm{CRPS}$ 分别为 $-0.000060$（CI `[-0.000101,-0.000020]`）
-  与 $-0.000013$（CI `[-0.000083,+0.000097]`）；v2+scale 为 $-0.000055$（CI `[-0.000097,-0.000015]`）
-  与 $-0.000046$（CI `[-0.000109,+0.000040]`）。两个版本都只有 fold0 显著、fold1 不显著，
-  按「$\ge2$ 独立折通过」门槛均 **KEEP BASELINE**；不过 v2+scale 的胜率在两折均超过 $0.68$，
-  且 fold0 的 90% 覆盖率 `0.864 → 0.886` 明显高于 v2 的 `0.727`，是当前最值得继续扩样验证的方向。
-- **一致性修复与干净口径重评**（见 `kit_runtime/results/P2_CLEAN_expanded_summary.json`）：
-  修复了 4 处会改变结论的缺陷——`ablation_single_fold.py` 的 baseline 误共享 `scale_gate`、
-  `rolling_eval.py` 的 `delta_crps` 与 `fold_pass` 符号相反、旧 16 维 `context_adapter.pt` 与
-  5 组 `ContextSpec` 不兼容、以及三处入口默认情绪表不一致（统一为 `sentiment_per_stock_mem7d.parquet`）。
-  修复后 v2+scale 的三折 $\Delta\mathrm{CRPS}$ 从「看似微幅改进」翻转为显著恶化：
-  $+0.008242$（CI `[+0.005306,+0.011434]`，胜率 $0.191$）、$+0.010939$（CI `[+0.008236,+0.013890]`，
-  胜率 $0.149$）、$+0.010611$（CI `[+0.004035,+0.017442]`，胜率 $0.187$）；覆盖率虽从
-  $0.687/0.608/0.600$ 提升到 $0.817/0.703/0.753$，但代价是 90% 区间宽度近乎翻倍
-  （$0.202\to0.366$ 等），CRPS 的 pairwise 距离惩罚远超覆盖收益。纯 v2 结果不变：
-  $-0.000040/-0.000019/-0.000066$，fold0 与 fold2 显著但覆盖率全部低于 $0.80$。
-  **结论：v2+scale 被证伪并弃用，v2 未达标，KEEP BASELINE**；早期 `P2_HYBRID_expanded_summary.json`
-  已因 baseline 污染作废，仅保留作审计记录。
+  并通过 `test_pit_future_invariance` 保证纯 PIT；情绪表保留为 Stage 1 条件化输入。
 
 ### 3. 看板、数据日历与一键研判
 
@@ -97,13 +83,12 @@
 │   └── app/control_calendar.py             # A/B/C 控制数据日历与文本溯源
 ├── kit_control/                            # PIT 对齐 + KiT 内生控制（核心研究代码）
 │   ├── context_sources/                    # 四组上下文取数 + FinBERT / 双锚点映射
-│   ├── model/                              # ContextAdapter / EventControl / 控制表与 CFG
+│   ├── model/stage0_calibrator.py          # 单一可微控制器（head_mod 注入）
+│   ├── stage0_calibrator.py                # Stage 0 PIT 校准拟合与三折评估入口
+│   ├── eval_protocol.py                    # 滚动折 / bootstrap CI / 部署门槛
+│   ├── backtest_context.py                 # PIT 窗口构造与终端收益
 │   ├── exponential_memory.py               # PIT 指数记忆核（τ=7d 默认）
-│   ├── ablation_single_fold.py             # 配对样本外消融（baseline/A/B/CFG/ODE/...）
-│   ├── rolling_eval.py                     # 滚动折评估
-│   ├── calibrate_context.py                # 全局校准实验
-│   ├── pit_snapshot.py / backtest_context.py
-│   └── tests/                              # 41 项单元测试
+│   └── tests/                              # 9 项单元测试
 ├── third_party/KiT/                        # KiT 源码（git submodule，固定提交）
 ├── scripts/
 │   ├── fetch_kit_assets.sh                 # 下载 KiT 权重与 demo 行情
@@ -173,7 +158,7 @@ git clone --recurse-submodules https://github.com/irokit/Multimodal-AStock.git
 cd Multimodal-AStock
 pip install -r kit_control/requirements.txt
 bash scripts/fetch_kit_assets.sh             # 从 hf-mirror 下载 KiT 权重与 demo 行情到 kit_runtime/
-python -m pytest kit_control/tests -q        # 46 项单元测试
+python -m pytest kit_control/tests -q        # 9 项单元测试
 ```
 
 常用入口（真实参数见各脚本 `--help`）：
@@ -183,17 +168,9 @@ python -m pytest kit_control/tests -q        # 46 项单元测试
 python -m kit_control.build_text_features --memory-out kit_runtime/data/context/sentiment_per_stock_mem7d.parquet
 python -m kit_control.build_text_features --self-test   # PIT 未来不变性断言
 
-# Fold 0 配对消融（默认 32 条配对路径；ΔCRPS < 0 表示改进）
-python -m kit_control.ablation_single_fold --fold 0 --only-arms baseline,B \
-    --sentiment-per-stock kit_runtime/data/context/sentiment_per_stock_mem7d.parquet
-# 方向×尺度解耦 / v2 + 条件离散度混合臂
-python -m kit_control.ablation_single_fold --fold 0 --only-arms baseline,B --factorized \
-    --sentiment-per-stock kit_runtime/data/context/sentiment_per_stock_mem7d.parquet
-
-# 训练通道 A 适配器 / 全局校准诊断 / PIT 快照自检
-python -m kit_control.train_context_adapter
-python -m kit_control.calibrate_context
-python -m kit_control.pit_snapshot
+# Stage 0 PIT 非对称分位数校准（Fold 0 示例；ΔCRPS < 0 表示改进）
+python -m kit_control.stage0_calibrator --fold 0 --max-train-days 120 \
+    --max-days 75 --codes-per-day 2 --paths 32 --steps-sample 12
 ```
 
 `kit_control/paths.py` 集中定义所有可覆盖路径：
@@ -216,7 +193,7 @@ Netscape `cookies.txt`；不存储账号密码或短信/验证码。
 
 完整个案（含场内指标、场外 FinBERT 与 $\tau=7$d 记忆特征、通道 B 控制表、KiT 路径分位数与多角色证据对辩）
 见 `Docs/Report_5/个股场内外综合分析说明_601888.SH_2023-05-05.{md,tex,pdf}`；
-复现命令见上文 `kit_control.exponential_memory` 与 `ablation_single_fold`。
+复现命令见上文 `kit_control.exponential_memory` 与 `kit_control.stage0_calibrator`。
 
 ---
 

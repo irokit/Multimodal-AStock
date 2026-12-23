@@ -11,11 +11,10 @@ semi-decaying aggregates across anchors:
     D_eff(T)  = sum w_k disagreement_k / sum w_k
     A_eff(T)  = sum w_k log1p(n_k) / sum w_k
 
-Output columns match ``sentiment_per_stock_clean_dual.parquet`` so
-StockSentiment, every control signal builder and ablation_single_fold work
-unchanged.  The 11:30 / 15:00 dual-anchor grid of the input is preserved;
-query timestamps are snapped forward-only to that grid so no text is ever
-evaluated before its publication anchor.
+Output columns match ``sentiment_per_stock_clean_dual.parquet``.  The
+11:30 / 15:00 dual-anchor grid of the input is preserved; query timestamps
+are snapped forward-only to that grid so no text is ever evaluated before its
+publication anchor.
 """
 from __future__ import annotations
 

@@ -8,8 +8,7 @@ Layout (all overridable by environment variables)::
         ckpt/                    KiT weights (HuggingFace: Lucifer744/KiT_model)
         data/                    market data (HuggingFace: Lucifer744/KiT_data_demo)
             context/             our context tables (regenerable, see fetch_context)
-        results/                 backtest / smoke outputs
-        context_adapter.pt       trained adapter checkpoint
+        results/                 backtest / calibration outputs
 
 Environment variables (all optional):
 
@@ -43,6 +42,7 @@ RESULTS_DIR = _env_path("KIT_RESULTS", RUNTIME / "results")
 
 MAIN_CKPT = CKPT_DIR / "step_market_284M" / "step_market_284M.pt"
 ADAPTER_CKPT = RUNTIME / "context_adapter.pt"
+
 
 
 def ensure_kit_importable() -> Path:
